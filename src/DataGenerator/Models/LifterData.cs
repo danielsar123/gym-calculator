@@ -22,7 +22,7 @@
             Best3DeadliftKg = r.Best3DeadliftKg ?? 0;
             Dots = r.Dots ?? 0;
             Wilks = r.Wilks ?? 0;
-            Equipment = string.IsNullOrWhiteSpace(r.Equipment) ? "all" : r.Equipment;
+            Equipment = string.IsNullOrWhiteSpace(r.Equipment) ? "All" : r.Equipment;
         }
     }
 }
