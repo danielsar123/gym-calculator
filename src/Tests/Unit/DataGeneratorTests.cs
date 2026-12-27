@@ -1,7 +1,6 @@
 ﻿using System.Text.Json;
 using System.Linq;
 using System.Security.Cryptography;
-using FluentAssertions;
 using GymCalculator.DataGenerator.Models;
 using GymCalculator.DataGenerator.Services;
 using GymCalculator.Utilities;
@@ -62,19 +61,18 @@ namespace GymCalculator.Tests.Unit
 
             var manifest = JsonSerializer.Deserialize<DatasetManifest>(
                 File.ReadAllText(Path.Combine(_outDir, DatasetManifest.FileName)))!;
-            manifest.SourceFileName.Should().Be(sourceName);
+            Assert.Equal(sourceName, manifest.SourceFileName);
             var actualDate = manifest.SourceExportDate?.ToString("yyyy-MM-dd");
-            actualDate.Should().Be(exportDate);
-            manifest.SourceRevision.Should().Be(revision);
-            manifest.SourceSha256.Should().Be(Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(source))));
-            manifest.RecordsRead.Should().Be(3);
-            manifest.RecordsUsed.Should().Be(2);
-            manifest.ExcludedRecords["Bodyweight"].Should().Be(1);
+            Assert.Equal(exportDate, actualDate);
+            Assert.Equal(revision, manifest.SourceRevision);
+            Assert.Equal(Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(source))), manifest.SourceSha256);
+            Assert.Equal(3, manifest.RecordsRead);
+            Assert.Equal(2, manifest.RecordsUsed);
+            Assert.Equal(1, manifest.ExcludedRecords["Bodyweight"]);
 
             var artifact = GetFileForAge(25);
-            manifest.ArtifactSha256.Keys.Should().Equal(Path.GetFileName(artifact));
-            manifest.ArtifactSha256[Path.GetFileName(artifact)].Should().Be(
-                Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(artifact))));
+            Assert.Equal(new[] { Path.GetFileName(artifact) }, manifest.ArtifactSha256.Keys);
+            Assert.Equal(Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(artifact))), manifest.ArtifactSha256[Path.GetFileName(artifact)]);
         }
 
         [Fact]
@@ -90,28 +88,28 @@ namespace GymCalculator.Tests.Unit
             new DataGeneratorService().GeneratePerAgeWithPercentiles(_csvPath, _outDir);
 
             var file = GetFileForAge(25);
-            File.Exists(file).Should().BeTrue();
+            Assert.True(File.Exists(file));
 
             var root = JsonDocument.Parse(File.ReadAllText(file)).RootElement;
             var global = root.GetProperty("Global");
 
             var gm = global.GetProperty("M");
-            gm.GetProperty("Count").GetInt32().Should().Be(2);
+            Assert.Equal(2, gm.GetProperty("Count").GetInt32());
 
             var mdotsVals = gm.GetProperty("Dots").GetProperty("Values").EnumerateArray().Select(e => e.GetDouble()).ToArray();
             var mdotsPcts = gm.GetProperty("Dots").GetProperty("Pcts").EnumerateArray().Select(e => e.GetDouble()).ToArray();
-            mdotsVals.Should().Equal(12.0, 15.0);
-            mdotsPcts.Should().Equal(50.0, 100.0);
+            Assert.Equal(new[] { 12.0, 15.0 }, mdotsVals);
+            Assert.Equal(new[] { 50.0, 100.0 }, mdotsPcts);
 
             var mWilksVals = gm.GetProperty("Wilks").GetProperty("Values").EnumerateArray().Select(e => e.GetDouble()).ToArray();
             var mWilksPcts = gm.GetProperty("Wilks").GetProperty("Pcts").EnumerateArray().Select(e => e.GetDouble()).ToArray();
-            mWilksVals.Should().Equal(18.0, 20.0);
-            mWilksPcts.Should().Equal(50.0, 100.0);
+            Assert.Equal(new[] { 18.0, 20.0 }, mWilksVals);
+            Assert.Equal(new[] { 50.0, 100.0 }, mWilksPcts);
 
             var gf = global.GetProperty("F");
-            gf.GetProperty("Count").GetInt32().Should().Be(1);
-            gf.GetProperty("Dots").ValueKind.Should().Be(JsonValueKind.Null);
-            gf.GetProperty("Wilks").ValueKind.Should().Be(JsonValueKind.Null);
+            Assert.Equal(1, gf.GetProperty("Count").GetInt32());
+            Assert.Equal(JsonValueKind.Null, gf.GetProperty("Dots").ValueKind);
+            Assert.Equal(JsonValueKind.Null, gf.GetProperty("Wilks").ValueKind);
         }
 
         [Fact]
@@ -133,18 +131,15 @@ namespace GymCalculator.Tests.Unit
 
             var tested = wc93M.GetProperty("Tested");
 
-            tested.GetProperty("Equipment").GetProperty("all")
-                  .GetProperty("Count").GetInt32().Should().Be(3);
+            Assert.Equal(3, tested.GetProperty("Equipment").GetProperty("all").GetProperty("Count").GetInt32());
 
             var raw = tested.GetProperty("Equipment").GetProperty("raw");
-            raw.GetProperty("Count").GetInt32().Should().Be(2);
+            Assert.Equal(2, raw.GetProperty("Count").GetInt32());
 
             var rawBench = raw.GetProperty("Bench");
-            rawBench.GetProperty("Count").GetInt32().Should().Be(2);
-            rawBench.GetProperty("Values").EnumerateArray().Select(e => e.GetDouble())
-                     .Should().Equal(100.0);
-            rawBench.GetProperty("Pcts").EnumerateArray().Select(e => e.GetDouble())
-                     .Should().Equal(100.0);
+            Assert.Equal(2, rawBench.GetProperty("Count").GetInt32());
+            Assert.Equal(new[] { 100.0 }, rawBench.GetProperty("Values").EnumerateArray().Select(e => e.GetDouble()));
+            Assert.Equal(new[] { 100.0 }, rawBench.GetProperty("Pcts").EnumerateArray().Select(e => e.GetDouble()));
         }
 
         [Fact]
@@ -167,9 +162,9 @@ namespace GymCalculator.Tests.Unit
                            .GetProperty("Equipment")
                            .GetProperty("all");
 
-            all.GetProperty("Bench").ValueKind.Should().Be(JsonValueKind.Null);
-            all.GetProperty("Squat").ValueKind.Should().Be(JsonValueKind.Null);
-            all.GetProperty("Deadlift").ValueKind.Should().Be(JsonValueKind.Null);
+            Assert.Equal(JsonValueKind.Null, all.GetProperty("Bench").ValueKind);
+            Assert.Equal(JsonValueKind.Null, all.GetProperty("Squat").ValueKind);
+            Assert.Equal(JsonValueKind.Null, all.GetProperty("Deadlift").ValueKind);
         }
 
         [Fact]
@@ -192,11 +187,9 @@ namespace GymCalculator.Tests.Unit
                           .GetProperty("raw");
 
             var bench = grp.GetProperty("Bench");
-            bench.GetProperty("Count").GetInt32().Should().Be(2);
-            bench.GetProperty("Values").EnumerateArray().Select(e => e.GetDouble())
-                 .Should().Equal(150.0);
-            bench.GetProperty("Pcts").EnumerateArray().Select(e => e.GetDouble())
-                 .Should().Equal(100.0);
+            Assert.Equal(2, bench.GetProperty("Count").GetInt32());
+            Assert.Equal(new[] { 150.0 }, bench.GetProperty("Values").EnumerateArray().Select(e => e.GetDouble()));
+            Assert.Equal(new[] { 100.0 }, bench.GetProperty("Pcts").EnumerateArray().Select(e => e.GetDouble()));
         }
 
         [Theory]
@@ -226,9 +219,9 @@ namespace GymCalculator.Tests.Unit
             using var document = JsonDocument.Parse(File.ReadAllText(GetFileForAge(25)));
             var classes = document.RootElement.GetProperty("Sex").GetProperty(sex).GetProperty("WeightClasses");
 
-            classes.EnumerateObject().Select(c => c.Name).Should().Equal(expectedClass);
-            classes.GetProperty(expectedClass).GetProperty("Tested").GetProperty("Equipment")
-                   .GetProperty("all").GetProperty("Count").GetInt32().Should().Be(1);
+            Assert.Equal(new[] { expectedClass }, classes.EnumerateObject().Select(c => c.Name));
+            Assert.Equal(1, classes.GetProperty(expectedClass).GetProperty("Tested").GetProperty("Equipment")
+                .GetProperty("all").GetProperty("Count").GetInt32());
         }
 
         [Fact]
@@ -252,16 +245,16 @@ namespace GymCalculator.Tests.Unit
             using var document = JsonDocument.Parse(File.ReadAllText(GetFileForAge(25)));
             var root = document.RootElement;
             var global = root.GetProperty("Global").GetProperty("M");
-            global.GetProperty("Count").GetInt32().Should().Be(2);
-            global.GetProperty("Dots").GetProperty("Count").GetInt32().Should().Be(2);
-            global.GetProperty("Wilks").GetProperty("Count").GetInt32().Should().Be(2);
+            Assert.Equal(2, global.GetProperty("Count").GetInt32());
+            Assert.Equal(2, global.GetProperty("Dots").GetProperty("Count").GetInt32());
+            Assert.Equal(2, global.GetProperty("Wilks").GetProperty("Count").GetInt32());
 
             var classes = root.GetProperty("Sex").GetProperty("M").GetProperty("WeightClasses");
-            classes.EnumerateObject().Select(c => c.Name).Should().Equal("93");
+            Assert.Equal(new[] { "93" }, classes.EnumerateObject().Select(c => c.Name));
             var bench = classes.GetProperty("93").GetProperty("Tested").GetProperty("Equipment")
                                .GetProperty("all").GetProperty("Bench");
-            bench.GetProperty("Count").GetInt32().Should().Be(2);
-            bench.GetProperty("Values").EnumerateArray().Select(e => e.GetDouble()).Should().Equal(100.0, 120.0);
+            Assert.Equal(2, bench.GetProperty("Count").GetInt32());
+            Assert.Equal(new[] { 100.0, 120.0 }, bench.GetProperty("Values").EnumerateArray().Select(e => e.GetDouble()));
         }
     }
 }

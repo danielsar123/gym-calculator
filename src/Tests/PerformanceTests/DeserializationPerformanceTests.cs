@@ -1,6 +1,5 @@
 ﻿using System.Diagnostics;
 using System.Text.Json;
-using FluentAssertions;
 using GymCalculator.DataGenerator.Models;
 
 namespace GymCalculator.Tests.Perf
@@ -26,8 +25,7 @@ namespace GymCalculator.Tests.Perf
                 .EnumerateFiles(root, "precomputed_*.json", SearchOption.TopDirectoryOnly)
                 .ToList();
 
-            files.Should().NotBeEmpty(
-                "There should be at least one precomputed JSON file in the directory.");
+            Assert.NotEmpty(files);
 
             // Allow CI override of performance threshold
             var maxPerFileMs = int.TryParse(
@@ -56,8 +54,7 @@ namespace GymCalculator.Tests.Perf
                     var model = JsonSerializer.Deserialize<PrecomputedAgeClass>(bytes);
                     sw.Stop();
 
-                    model.Should().NotBeNull(
-                        $"File {Path.GetFileName(f)} should deserialize successfully.");
+                    Assert.NotNull(model);
 
                     runs[i] = sw.Elapsed.TotalMilliseconds;
                 }

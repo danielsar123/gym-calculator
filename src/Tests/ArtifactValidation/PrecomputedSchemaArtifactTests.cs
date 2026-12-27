@@ -1,9 +1,7 @@
-﻿using FluentAssertions;
 using GymCalculator.DataGenerator.Models;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 
 namespace GymCalculator.Tests.ArtifactValidation
 {
@@ -27,10 +25,10 @@ namespace GymCalculator.Tests.ArtifactValidation
                     "GYMCALC_PRECOMP_DIR must be set for Artifact tests.");
             }
 
-            Directory.Exists(root).Should().BeTrue($"Precomputed dir not found: {root}");
+            Assert.True(Directory.Exists(root), $"Precomputed dir not found: {root}");
 
             var files = Directory.GetFiles(root, "precomputed_*.json");
-            files.Length.Should().BeGreaterThan(0, "no precomputed files found");
+            Assert.NotEmpty(files);
 
             int totalFiles = 0, totalCurves = 0, totalIssues = 0;
 
@@ -39,16 +37,15 @@ namespace GymCalculator.Tests.ArtifactValidation
                 totalFiles++;
                 var json = File.ReadAllText(file);
                 var model = JsonSerializer.Deserialize<PrecomputedAgeClass>(json);
-                model.Should().NotBeNull($"Failed to deserialize {Path.GetFileName(file)}");
-                if (model == null) continue;
+                Assert.NotNull(model);
 
                 // 1) Global per sex
-                model.Global.Should().NotBeNull("Global block is required");
+                Assert.NotNull(model.Global);
                 foreach (var sexEntry in model.Global)
                 {
-                    sexEntry.Key.Should().MatchRegex("^(M|F)$", "Global keys should be 'M' or 'F'");
+                    Assert.Matches("^(M|F)$", sexEntry.Key);
                     var gm = sexEntry.Value;
-                    gm.Should().NotBeNull();
+                    Assert.NotNull(gm);
 
                     if (gm.Dots is not null)
                         totalIssues += ValidateCurve("Global->Dots", gm.Dots);
@@ -56,45 +53,45 @@ namespace GymCalculator.Tests.ArtifactValidation
                         totalIssues += ValidateCurve("Global->Wilks", gm.Wilks);
 
                     // If a curve exists it must have >=2 contributors
-                    if (gm.Dots is not null) gm.Dots.Count.Should().BeGreaterThanOrEqualTo(2);
-                    if (gm.Wilks is not null) gm.Wilks.Count.Should().BeGreaterThanOrEqualTo(2);
+                    if (gm.Dots is not null) Assert.True(gm.Dots.Count >= 2);
+                    if (gm.Wilks is not null) Assert.True(gm.Wilks.Count >= 2);
                 }
 
                 // 2) Sex -> WeightClasses
-                model.Sex.Should().NotBeNull("Sex tree is required");
+                Assert.NotNull(model.Sex);
                 foreach (var sexNodeKv in model.Sex)
                 {
                     var sex = sexNodeKv.Key;
-                    sex.Should().MatchRegex("^(M|F)$", "Sex keys must be 'M' or 'F'");
+                    Assert.Matches("^(M|F)$", sex);
 
                     var wcMap = sexNodeKv.Value.WeightClasses;
-                    wcMap.Should().NotBeNull();
+                    Assert.NotNull(wcMap);
 
                     foreach (var wcKv in wcMap)
                     {
                         var wc = wcKv.Key;
-                        if (sex == "M") MaleWc.Contains(wc).Should().BeTrue($"Bad male weight class '{wc}'");
-                        if (sex == "F") FemaleWc.Contains(wc).Should().BeTrue($"Bad female weight class '{wc}'");
+                        if (sex == "M") Assert.Contains(wc, MaleWc);
+                        if (sex == "F") Assert.Contains(wc, FemaleWc);
 
                         var wcm = wcKv.Value;
-                        wcm.Should().NotBeNull();
+                        Assert.NotNull(wcm);
 
                         foreach (var (label, tg) in new[] { ("Tested", wcm.Tested), ("Untested", wcm.Untested) })
                         {
-                            tg.Should().NotBeNull($"{sex}/{wc}/{label} missing");
-                            var eqMap = tg!.Equipment;
-                            eqMap.Should().NotBeNull();
-                            eqMap.Count.Should().BeGreaterThan(0);
+                            Assert.NotNull(tg);
+                            var eqMap = tg.Equipment;
+                            Assert.NotNull(eqMap);
+                            Assert.NotEmpty(eqMap);
 
                             // "all" should exist
-                            eqMap.ContainsKey("all").Should().BeTrue($"{sex}/{wc}/{label} missing 'all' equipment");
+                            Assert.Contains("all", eqMap.Keys);
 
                             foreach (var eqKv in eqMap)
                             {
                                 var eq = eqKv.Key; // "all", "raw", "single-ply", etc.
                                 var em = eqKv.Value;
 
-                                em.Count.Should().BeGreaterThanOrEqualTo(0);
+                                Assert.True(em.Count >= 0);
 
                                 // Validate each optional curve
                                 if (em.Bench is not null) totalIssues += ValidateCurve($"{sex}/{wc}/{label}/{eq}/Bench", em.Bench);
@@ -109,7 +106,7 @@ namespace GymCalculator.Tests.ArtifactValidation
             }
 
             Console.WriteLine($"Validated {totalFiles} files, {totalCurves} curves, issues found: {totalIssues}");
-            totalIssues.Should().Be(0, "All curves should pass structural/monotonic checks");
+            Assert.Equal(0, totalIssues);
         }
 
         [Fact]
@@ -121,21 +118,22 @@ namespace GymCalculator.Tests.ArtifactValidation
 
             var manifest = JsonSerializer.Deserialize<DatasetManifest>(
                 File.ReadAllText(Path.Combine(root, DatasetManifest.FileName)))!;
-            manifest.ManifestVersion.Should().Be(1);
-            manifest.SourceSha256.Should().MatchRegex("^[0-9A-F]{64}$");
-            manifest.RecordsRead.Should().Be(manifest.RecordsUsed + manifest.ExcludedRecords.Values.Sum());
+            Assert.Equal(1, manifest.ManifestVersion);
+            Assert.Matches("^[0-9A-F]{64}$", manifest.SourceSha256);
+            Assert.Equal(manifest.RecordsUsed + manifest.ExcludedRecords.Values.Sum(), manifest.RecordsRead);
             var files = Directory.GetFiles(root, "precomputed_*.json");
-            manifest.ArtifactSha256.Keys.Should().BeEquivalentTo(files.Select(Path.GetFileName));
+            Assert.Equal(files.Select(Path.GetFileName).Order(StringComparer.Ordinal),
+                manifest.ArtifactSha256.Keys.Order(StringComparer.Ordinal));
             long recordsUsed = 0;
             foreach (var file in files)
             {
                 var bytes = File.ReadAllBytes(file);
-                manifest.ArtifactSha256[Path.GetFileName(file)].Should().Be(Convert.ToHexString(SHA256.HashData(bytes)));
+                Assert.Equal(Convert.ToHexString(SHA256.HashData(bytes)), manifest.ArtifactSha256[Path.GetFileName(file)]);
                 var artifact = JsonSerializer.Deserialize<PrecomputedAgeClass>(bytes)!;
                 recordsUsed += artifact.Global.Values.Sum(group => (long)group.Count);
             }
 
-            recordsUsed.Should().Be(manifest.RecordsUsed);
+            Assert.Equal(manifest.RecordsUsed, recordsUsed);
         }
 
         private static int ValidateCurve(string label, MetricCurve c)

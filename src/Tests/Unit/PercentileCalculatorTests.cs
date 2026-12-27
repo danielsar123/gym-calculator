@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Linq;
-using FluentAssertions;
 using GymCalculator.Utilities;
 using Xunit;
 
@@ -40,10 +39,10 @@ namespace GymCalculator.Tests.Unit
         {
             var (vals, pcts) = PercentileCalculator.BuildMetricArrays(input);
 
-            vals.Should().Equal(expectedValues);
+            Assert.Equal(expectedValues, vals);
 
             // Round returned percentiles to match configured rounding behavior
-            RoundAll(pcts).Should().Equal(expectedPcts);
+            Assert.Equal(expectedPcts, RoundAll(pcts));
         }
 
         [Fact]
@@ -53,39 +52,28 @@ namespace GymCalculator.Tests.Unit
             var (vals, pcts) = PercentileCalculator.BuildMetricArrays(new[] { 10d, 20d, 30d });
 
             // Below smallest value -> 0%
-            PercentileCalculator.EvaluatePercentile(vals, pcts, 5)
-                .Should().Be(0.00);
+            Assert.Equal(0.00, PercentileCalculator.EvaluatePercentile(vals, pcts, 5));
 
             // Exact matches -> inclusive ECDF value
-            PercentileCalculator.EvaluatePercentile(vals, pcts, 10)
-                .Should().Be(33.33);
+            Assert.Equal(33.33, PercentileCalculator.EvaluatePercentile(vals, pcts, 10));
 
-            PercentileCalculator.EvaluatePercentile(vals, pcts, 20)
-                .Should().Be(66.67);
+            Assert.Equal(66.67, PercentileCalculator.EvaluatePercentile(vals, pcts, 20));
 
-            PercentileCalculator.EvaluatePercentile(vals, pcts, 30)
-                .Should().Be(100.00);
+            Assert.Equal(100.00, PercentileCalculator.EvaluatePercentile(vals, pcts, 30));
 
             // Between breakpoints -> floor to right-most ≤ x
-            PercentileCalculator.EvaluatePercentile(vals, pcts, 15)
-                .Should().Be(33.33);
+            Assert.Equal(33.33, PercentileCalculator.EvaluatePercentile(vals, pcts, 15));
 
-            PercentileCalculator.EvaluatePercentile(vals, pcts, 25)
-                .Should().Be(66.67);
+            Assert.Equal(66.67, PercentileCalculator.EvaluatePercentile(vals, pcts, 25));
 
             // Above largest value -> 100%
-            PercentileCalculator.EvaluatePercentile(vals, pcts, 100)
-                .Should().Be(100.00);
+            Assert.Equal(100.00, PercentileCalculator.EvaluatePercentile(vals, pcts, 100));
         }
 
         [Fact]
         public void EvaluatePercentile_Returns_Zero_For_Empty_Input()
         {
-            PercentileCalculator.EvaluatePercentile(
-                Array.Empty<double>(),
-                Array.Empty<double>(),
-                50
-            ).Should().Be(0.0);
+            Assert.Equal(0.0, PercentileCalculator.EvaluatePercentile([], [], 50));
         }
     }
 }

@@ -205,7 +205,7 @@ The full suite passes 31 test cases against the December 2026 versioned snapshot
 | Processing | C#, .NET 10, CsvHelper |
 | Aggregation | Dictionary-based cohort buckets, LINQ grouping and sorting, inclusive ECDF |
 | Serialization and integrity | `System.Text.Json`, SHA-256, versioned JSON |
-| Verification | xUnit, FluentAssertions, artifact and runtime performance tests |
+| Verification | xUnit, artifact and runtime performance tests |
 
 ```text
 src/
