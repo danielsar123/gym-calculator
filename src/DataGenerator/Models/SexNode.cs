@@ -2,6 +2,6 @@
 {
     public class SexNode
     {
-        public Dictionary<string, WeightClassMetrics> WeightClasses { get; set; }
+        public required Dictionary<string, WeightClassMetrics> WeightClasses { get; set; }
     }
 }

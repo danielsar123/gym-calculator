@@ -5,7 +5,7 @@
     /// </summary>
     public class PrecomputedAgeClass
     {
-        public Dictionary<string, GlobalMetrics> Global { get; set; }
-        public Dictionary<string, SexNode> Sex { get; set; }
+        public required Dictionary<string, GlobalMetrics> Global { get; set; }
+        public required Dictionary<string, SexNode> Sex { get; set; }
     }
 }

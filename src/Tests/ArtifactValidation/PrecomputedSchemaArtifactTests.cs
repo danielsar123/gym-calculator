@@ -47,18 +47,18 @@ namespace GymCalculator.Tests.ArtifactValidation
                     var gm = sexEntry.Value;
                     Assert.NotNull(gm);
 
-                    if (gm.Dots is not null)
-                        totalIssues += ValidateCurve("Global->Dots", gm.Dots);
-                    if (gm.Wilks is not null)
-                        totalIssues += ValidateCurve("Global->Wilks", gm.Wilks);
-
-                    // If a curve exists it must have >=2 contributors
-                    if (gm.Dots is not null) Assert.True(gm.Dots.Count >= 2);
-                    if (gm.Wilks is not null) Assert.True(gm.Wilks.Count >= 2);
+                    foreach (var (name, curve) in new[] { ("Dots", gm.Dots), ("Wilks", gm.Wilks) })
+                    {
+                        if (curve is null) continue;
+                        Assert.InRange(curve.Count, 2, gm.Count);
+                        totalIssues += ValidateCurve($"{file}/Global/{sexEntry.Key}/{name}", curve);
+                        totalCurves++;
+                    }
                 }
 
                 // 2) Sex -> WeightClasses
                 Assert.NotNull(model.Sex);
+                Assert.Equal(model.Global.Keys.Order(), model.Sex.Keys.Order());
                 foreach (var sexNodeKv in model.Sex)
                 {
                     var sex = sexNodeKv.Key;
@@ -66,6 +66,7 @@ namespace GymCalculator.Tests.ArtifactValidation
 
                     var wcMap = sexNodeKv.Value.WeightClasses;
                     Assert.NotNull(wcMap);
+                    long baseCount = 0;
 
                     foreach (var wcKv in wcMap)
                     {
@@ -85,23 +86,27 @@ namespace GymCalculator.Tests.ArtifactValidation
 
                             // "all" should exist
                             Assert.Contains("all", eqMap.Keys);
+                            baseCount += eqMap["all"].Count;
 
                             foreach (var eqKv in eqMap)
                             {
                                 var eq = eqKv.Key; // "all", "raw", "single-ply", etc.
                                 var em = eqKv.Value;
 
-                                Assert.True(em.Count >= 0);
-
-                                // Validate each optional curve
-                                if (em.Bench is not null) totalIssues += ValidateCurve($"{sex}/{wc}/{label}/{eq}/Bench", em.Bench);
-                                if (em.Squat is not null) totalIssues += ValidateCurve($"{sex}/{wc}/{label}/{eq}/Squat", em.Squat);
-                                if (em.Deadlift is not null) totalIssues += ValidateCurve($"{sex}/{wc}/{label}/{eq}/Deadlift", em.Deadlift);
-
-                                totalCurves += new[] { em.Bench, em.Squat, em.Deadlift }.Count(c => c is not null);
+                                Assert.InRange(em.Count, 0, eqMap["all"].Count);
+                                foreach (var (name, curve) in new[] { ("Bench", em.Bench), ("Squat", em.Squat), ("Deadlift", em.Deadlift) })
+                                {
+                                    if (curve is null) continue;
+                                    Assert.InRange(curve.Count, 2, em.Count);
+                                    totalIssues += ValidateCurve($"{file}/{sex}/{wc}/{label}/{eq}/{name}", curve);
+                                    totalCurves++;
+                                }
                             }
                         }
                     }
+
+                    // The all-equipment group counts every retained record once.
+                    Assert.Equal(model.Global[sex].Count, baseCount);
                 }
             }
 
@@ -119,6 +124,8 @@ namespace GymCalculator.Tests.ArtifactValidation
             var manifest = JsonSerializer.Deserialize<DatasetManifest>(
                 File.ReadAllText(Path.Combine(root, DatasetManifest.FileName)))!;
             Assert.Equal(1, manifest.ManifestVersion);
+            Assert.Equal(1, manifest.MethodologyVersion);
+            Assert.Equal("OpenPowerlifting", manifest.Source);
             Assert.Matches("^[0-9A-F]{64}$", manifest.SourceSha256);
             Assert.Equal(manifest.RecordsUsed + manifest.ExcludedRecords.Values.Sum(), manifest.RecordsRead);
             var files = Directory.GetFiles(root, "precomputed_*.json");
@@ -146,16 +153,31 @@ namespace GymCalculator.Tests.ArtifactValidation
                 Console.WriteLine($"[ERR] {label}: Values/Pcts null");
                 return 1;
             }
-            if (c.Values.Length != c.Pcts.Length)
+            if (c.Values.Length == 0 || c.Values.Length != c.Pcts.Length)
             {
-                Console.WriteLine($"[ERR] {label}: Values.Length != Pcts.Length ({c.Values.Length} vs {c.Pcts.Length})");
-                issues++;
+                Console.WriteLine($"[ERR] {label}: Invalid array sizes ({c.Values.Length} vs {c.Pcts.Length})");
+                return 1;
+            }
+
+            // An inclusive, unrounded competition ECDF must recover whole cumulative counts.
+            double previous = 0;
+            foreach (double pct in c.Pcts)
+            {
+                var observed = pct * c.Count / 100;
+                var nearest = Math.Round(observed);
+                if (nearest <= previous || Math.Abs(observed - nearest) > 1e-7)
+                {
+                    Console.WriteLine($"[ERR] {label}: {pct}% is inconsistent with {c.Count} observations");
+                    issues++;
+                    break;
+                }
+                previous = nearest;
             }
 
             // Distinct → strictly ascending Values
-            if (!IsStrictlyAscending(c.Values))
+            if (c.Values[0] <= 0 || !IsStrictlyAscending(c.Values))
             {
-                Console.WriteLine($"[ERR] {label}: Values not strictly ascending");
+                Console.WriteLine($"[ERR] {label}: Expected positive, strictly ascending values");
                 issues++;
             }
 

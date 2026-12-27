@@ -1,24 +1,25 @@
 # Data pipeline roadmap
 
-## Direction
+## Current capabilities
 
-Support the evolution of RankMyLift from powerlifting percentiles into an evidence-based fitness benchmarking platform, while maintaining transparent methodology, lightweight online reads and reproducible data preparation. This is also an engineering portfolio project, so statistical correctness, testability and clear explanations are central goals.
-
-## Research context
-
-The December 2026 RankMyLift research assessed 21 data resources and 24 feature concepts, with implementation designs and a phased roadmap. The following data pipeline priorities support the five highest-ranked feature concepts.
-
-| Priority | Data work |
+| Feature | Status and limits |
 | --- | --- |
-| 1 | Next loadable percentile target. The present ECDF arrays can support inverse lookup in Gym Ranker. Confirm their semantics and compatibility before changing generation. |
-| 2 | Competition milestone explorer. Derive joint frequencies using same-record complete lifts and explicit cohort denominators. Individual lift ECDFs cannot establish the joint distribution. |
-| 3 | [U.S. adult grip prototype](US-FITNESS.md) generates weighted quartiles from NHANES. Validate uncertainty and selection effects before expanding. Keep Canadian published norms separate pending protocol and reuse review. |
-| 4 | Combined lift balance. Derive paired lift/total distributions from eligible complete records with transparent comparison cohorts. |
-| 5 | Olympic weightlifting benchmarks. Evaluate source coverage, competition rules, reuse terms, cohort definitions and comparability before ingesting a new dataset. |
+| Powerlifting ranks and lift targets | The [competition snapshot](METHODOLOGY.md) supports inclusive ranks and individual lift targets. Each uses its metric-specific count. The lift cohorts include measured-bodyweight bands. DOTS and Wilks span all bodyweight bands. |
+| Adult grip | The [US survey reference](US-FITNESS.md) contains weighted quartile cutoffs for adults aged 20+ in 2011–14. Replicate the uncertainty estimates and review differential response before expanding to narrower groups. Assess Canadian published norms independently. |
+| Military fitness | The [five-country reference](MILITARY.md) describes one test per country. Recheck service rules, role eligibility, corrections and license scope for each intake. Reassess UK permissions before broader extraction. |
+| Push-ups and pull-ups | The web repository maintains US Marine Corps scoring rules and published Norwegian recruit quartiles. Neither source supports a national adult percentile by age. Any new population comparison needs compatible protocols, sampling evidence and reuse permission. |
 
-All priorities are proposed research recommendations and require implementation decisions. Time estimates and scores are qualitative.
+## Research priorities
 
-## Foundations to develop alongside features
+The December 2026 review evaluated 21 resources and 24 feature ideas. Three of its original five priorities remain research questions after the lift target and grip implementations.
+
+1. **Competition milestones.** Count eligible lifts achieved in the same competition record. Separate lift curves cannot answer a joint-frequency question.
+2. **Lift balance.** Derive paired lift and total distributions for complete records. Define comparison groups and explain whether the reference is normalized by bodyweight, performance or another measure.
+3. **Olympic weightlifting.** Verify competition coverage, reuse rights and eligibility rules for the snatch, clean and jerk, and total before ingestion.
+
+The historical aerobic and youth files remain [research-only](US-FITNESS.md#other-examined-files). Missing outcomes, protocol differences and survey design must be addressed before generating additional public comparisons.
+
+## Checks for changes
 
 - Reproducible dataset release metadata and clear observation counts.
 - Explicit validation of source eligibility and cohort boundaries, including plus classes and historical weight class mappings.
@@ -27,7 +28,3 @@ All priorities are proposed research recommendations and require implementation 
 - Document population differences between competition results and general-population or health survey norms, including survey weighting and measurement protocols where applicable.
 
 For product priorities and public implementation details, see the companion Gym Ranker repository's `docs/ROADMAP.md`.
-
-## Military fitness prototype
-
-The [five-country reference](MILITARY.md) adds a separate offline export for published fitness limits. It leaves the powerlifting methodology and manifest unchanged. Recheck each intake notice and applicable reuse terms before refreshing the snapshot. Additional roles need their own eligibility scope and verified event protocols.

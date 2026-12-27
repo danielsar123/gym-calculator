@@ -1,12 +1,14 @@
-# RankMyLift calculation methodology
+# Powerlifting calculation methodology
 
-This document describes the statistical methodology, data cleaning rules and validation results for the corrected December 2026 RankMyLift dataset. The [data contract](DATA-CONTRACT.md) describes the JSON interfaces and integration workflow.
+This audit covers the corrected December 2026 OpenPowerlifting snapshot. The [data contract](DATA-CONTRACT.md) describes how the competition files fit alongside the separate [US survey](US-FITNESS.md) and [military](MILITARY.md) references.
 
 ## 1. Source and scope
 
 RankMyLift uses the full [OpenPowerlifting data distribution](https://openpowerlifting.gitlab.io/opl-csv/bulk-csv.html). The source contains published meet results from powerlifting federations. The meaning of fields, measurement units and event categories follows the [upstream CSV documentation](https://gitlab.com/openpowerlifting/opl-data/blob/main/docs/data-readme.md).
 
-The statistical observation is one eligible competition result, with equal weight assigned to each observation. An athlete appearing in several meets or divisions can contribute multiple records. Consequently, the percentiles describe the distribution of eligible meet results rather than the distribution of unique athletes or the general population. The current generator applies no athlete deduplication, date cutoff, federation restriction, survey weight or explicit sanction-status filter.
+The [OpenPowerlifting licensing statement](https://openpowerlifting.gitlab.io/opl-csv/introduction.html) dedicates competition data to the public domain to the extent permitted by law. Commercial reuse of the data is consistent with that dedication. RankMyLift credits the project. Its software has separate [licensing terms](https://openpowerlifting.gitlab.io/opl-csv/source-code.html).
+
+Each eligible competition result carries equal weight. An athlete appearing in several meets or divisions can contribute multiple records. Consequently, the percentiles describe the distribution of eligible meet results rather than the distribution of unique athletes or the general population. The current generator applies no athlete deduplication, date cutoff, federation restriction, survey weight or explicit sanction-status filter.
 
 ### Audited dataset snapshot
 
@@ -25,7 +27,7 @@ The statistical observation is one eligible competition result, with equal weigh
 | Earliest/latest eligible meet dates | September 5, 1964 – December 20, 2026 |
 | Generated artifact files | 15 (86,339,228 bytes) |
 
-The snapshot audit independently applied the generator's sequential eligibility rules to the CSV and checked all 2,692 individual-lift cohort entries and 30 global groups in the generated artifacts. Counts and suppression of sparse curves matched the independently calculated expectations. The full test suite including the manifest checks passed (31 tests). Gym Ranker also successfully loaded the corrected snapshot in a local run, and its specific-lift results at male 120/120.01 kg and female 84/84.01 kg, plus a global DOTS result, matched independently calculated percentiles and sample counts. The versioned generation has identical percentile files, with source and artifact hashes recorded in `dataset-manifest.json`. These figures describe this particular snapshot and should be updated whenever the dataset or cleaning logic changes.
+The snapshot audit independently applied the generator's sequential eligibility rules to the CSV and checked all 2,692 individual-lift cohort entries and 30 global groups in the generated artifacts. Counts and suppression of sparse curves matched the independently calculated expectations. Gym Ranker also successfully loaded the corrected snapshot in a local run, and its specific-lift results at male 120/120.01 kg and female 84/84.01 kg, plus a global DOTS result, matched independently calculated percentiles and sample counts. The versioned generation has identical percentile files, with source and artifact hashes recorded in `dataset-manifest.json`. These figures describe this particular snapshot and should be updated whenever the dataset or cleaning logic changes.
 
 To reproduce this generation, use the source CSV above and the current `DataGeneratorService.GeneratePerAgeWithPercentiles` implementation. For example, from the Gym Calculator repository root:
 
@@ -109,6 +111,10 @@ A 75th percentile means that 75% of eligible results in the comparison group are
 3. For each distinct value, divide the cumulative frequency by the total metric sample size and multiply by 100. Store the result without percentage rounding in the parallel `Values` and `Pcts` arrays.
 4. At request time, use binary search to locate the rightmost stored value less than or equal to the user's input. Return the corresponding cumulative percentage.
 5. Convert submitted pounds to kilograms using `2.20462 lb/kg` before lookup. Global scores use their original point units. The current result page rounds the ordinal percentile to a whole number for display and passes the unrounded percentage to the chart.
+
+### Loadable targets
+
+For individual lifts, Gym Ranker uses the same qualifying group to find the smallest recorded lift reaching the requested rank. The calculator rounds that load up to a multiple of 2.5 kg or 5 lb, then looks up the achieved percentile again. A tie or several breakpoints within one increment can produce a higher result than the original goal. The target describes the historical curve and makes no prediction about future performance.
 
 ## 5. Sample sizes and interpretation
 
