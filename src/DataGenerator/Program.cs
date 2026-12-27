@@ -6,12 +6,20 @@ namespace GymCalculator.DataGenerator
 {
     class Program
     {
-        static void Main(string[] args)
+        internal static int Main(string[] args)
         {
-            if (args is ["grip", var directory, var destination])
+            // Named reference exports must never fall through to a configured CSV run.
+            switch (args)
             {
-                Survey.GripGenerator.Generate(directory, destination);
-                return;
+                case ["grip", var directory, var gripPath] when HasPath(directory) && HasPath(gripPath):
+                    Survey.GripGenerator.Generate(directory, gripPath);
+                    return 0;
+                case ["military", var militaryPath] when HasPath(militaryPath):
+                    Military.MilitaryGenerator.Write(militaryPath);
+                    return 0;
+                case [var command, ..] when !command.StartsWith('-') && !command.StartsWith('/') && !command.Contains('='):
+                    Console.Error.WriteLine("Use grip <CDC directory> <output.json>, military <output.json> or --input <csv> --output <directory>.");
+                    return 1;
             }
 
             // Build configuration (JSON first, then CLI overrides)
@@ -32,19 +40,19 @@ namespace GymCalculator.DataGenerator
             if (string.IsNullOrWhiteSpace(inputPath))
             {
                 Console.Error.WriteLine("Input CSV path not provided. Use --input or appsettings.json.");
-                Environment.Exit(1);
+                return 1;
             }
 
             if (string.IsNullOrWhiteSpace(outputPath))
             {
                 Console.Error.WriteLine("Output directory not provided. Use --output or appsettings.json.");
-                Environment.Exit(1);
+                return 1;
             }
 
             if (!File.Exists(inputPath))
             {
                 Console.Error.WriteLine($"CSV not found at {inputPath}");
-                Environment.Exit(1);
+                return 1;
             }
 
             Directory.CreateDirectory(outputPath);
@@ -58,6 +66,9 @@ namespace GymCalculator.DataGenerator
             generator.GeneratePerAgeWithPercentiles(inputPath, outputPath);
 
             Console.WriteLine($"Done in {swTotal.Elapsed.TotalSeconds:F1}s");
+            return 0;
         }
+
+        private static bool HasPath(string path) => !string.IsNullOrWhiteSpace(path) && !path.StartsWith('-');
     }
 }
