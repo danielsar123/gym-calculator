@@ -8,6 +8,12 @@ namespace GymCalculator.DataGenerator
     {
         static void Main(string[] args)
         {
+            if (args is ["grip", var directory, var destination])
+            {
+                Survey.GripGenerator.Generate(directory, destination);
+                return;
+            }
+
             // Build configuration (JSON first, then CLI overrides)
             var config = new ConfigurationBuilder()
                 .SetBasePath(Directory.GetCurrentDirectory())

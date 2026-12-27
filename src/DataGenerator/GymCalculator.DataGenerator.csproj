@@ -8,6 +8,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="GymCalculator.Tests" />
     <None Remove="appsettings.json" />
   </ItemGroup>
 

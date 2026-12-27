@@ -1,5 +1,13 @@
 # Data contract and statistical methodology
 
+## Independent survey reference
+
+The [NHANES grip pipeline](US-FITNESS.md) writes a separate small JSON resource for Gym Ranker. Run `dotnet run --project src/DataGenerator -- grip Data/CDC-US artifacts/grip-v1.json` from the repository root with a fresh destination. The command verifies four source hashes and refuses to overwrite existing output. Review the diagnostic counts and compare the file hash with `GymRanker.BLL/Models/grip-v1.json` in the sibling repository. The web project consumes the reviewed resource via the BLL assembly.
+
+`Version` is `nhanes-grip-2011-14-v1`. `Sources` maps the four original XPT stems to SHA-256 digests. `Groups` contains exactly twelve distinct combinations of `Sex` (F/M) and `Age` (decade lower bound 20 through 70, with 70 open-ended). Each carries an unweighted `Count` and three strictly increasing survey-weighted thresholds `P25`, `Median` and `P75` in combined kg. An exact match reaches the threshold. No intermediate ranks are inferred. The consumer rejects unsupported references and never substitutes an adjacent group. Review and version any new source, calculation or schema with its consumer.
+
+The rest of this contract concerns the independent OpenPowerlifting snapshot.
+
 This document describes the current producer in Gym Calculator and the consumer in Gym Ranker. Review the corresponding source when making changes. The two projects duplicate the artifact model definitions and age-class mapping. See [METHODOLOGY.md](METHODOLOGY.md) for the audited cleaning funnel, metric-specific counts, result interpretation and proposed cohort-assignment refinements.
 
 ## Input and population

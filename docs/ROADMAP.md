@@ -12,7 +12,7 @@ The December 2026 RankMyLift research assessed 21 data resources and 24 feature 
 | --- | --- |
 | 1 | Next loadable percentile target. The present ECDF arrays can support inverse lookup in Gym Ranker. Confirm their semantics and compatibility before changing generation. |
 | 2 | Competition milestone explorer. Derive joint frequencies using same-record complete lifts and explicit cohort denominators. Individual lift ECDFs cannot establish the joint distribution. |
-| 3 | Grip strength benchmarking. Investigate Statistics Canada's Canadian Health Measures Survey published norms, protocol, population, units, reuse terms and accessible data format. |
+| 3 | [U.S. adult grip prototype](US-FITNESS.md) generates weighted quartiles from NHANES. Validate uncertainty and selection effects before expanding. Keep Canadian published norms separate pending protocol and reuse review. |
 | 4 | Combined lift balance. Derive paired lift/total distributions from eligible complete records with transparent comparison cohorts. |
 | 5 | Olympic weightlifting benchmarks. Evaluate source coverage, competition rules, reuse terms, cohort definitions and comparability before ingesting a new dataset. |
 
