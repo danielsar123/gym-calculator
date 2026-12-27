@@ -8,7 +8,7 @@ namespace GymCalculator.DataGenerator.Models
         [Name("Place")] public string Place { get; set; }
         [Name("Age")] public string Age { get; set; }
         [Name("Sex")] public string Sex { get; set; }
-        [Name("WeightClassKg")] public string WeightClassKg { get; set; }
+        [Name("BodyweightKg")] public string BodyweightKg { get; set; }
         [Name("Tested")] public string Tested { get; set; }
         [Name("Equipment")] public string Equipment { get; set; }
         [Name("Best3BenchKg")] public double? Best3BenchKg { get; set; }

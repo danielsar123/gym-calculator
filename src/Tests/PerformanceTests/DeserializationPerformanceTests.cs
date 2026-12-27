@@ -23,7 +23,7 @@ namespace GymCalculator.Tests.Perf
                 $"Precomputed directory not found at: {root}");
 
             var files = Directory
-                .EnumerateFiles(root, "*.json", SearchOption.TopDirectoryOnly)
+                .EnumerateFiles(root, "precomputed_*.json", SearchOption.TopDirectoryOnly)
                 .ToList();
 
             files.Should().NotBeEmpty(

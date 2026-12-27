@@ -1,6 +1,8 @@
 ﻿using System.Text.Json;
 using System.Linq;
+using System.Security.Cryptography;
 using FluentAssertions;
+using GymCalculator.DataGenerator.Models;
 using GymCalculator.DataGenerator.Services;
 using GymCalculator.Utilities;
 using Xunit;
@@ -41,11 +43,45 @@ namespace GymCalculator.Tests.Unit
             return Path.Combine(_outDir, $"precomputed_{normalized}.json");
         }
 
+        [Theory]
+        [InlineData("openpowerlifting-2026-12-26-a3d94123.csv", "2026-12-26", "a3d94123")]
+        [InlineData("openpowerlifting-2026-12-26.csv", "2026-12-26", null)]
+        [InlineData("renamed.csv", null, null)]
+        public void Manifest_Records_SourceVersion_And_ArtifactHashes(string sourceName, string? exportDate, string? revision)
+        {
+            WriteCsv(
+                "Place,Age,Sex,BodyweightKg,Tested,Equipment,Best3BenchKg,Best3SquatKg,Best3DeadliftKg,Dots,Wilks",
+                "1,25,M,90,Yes,raw,100,200,300,15,20",
+                "2,25,M,91,Yes,raw,120,210,310,16,21",
+                "3,25,M,,Yes,raw,130,220,320,17,22"
+            );
+            var source = Path.Combine(_tempDir, sourceName);
+            File.Copy(_csvPath, source);
+
+            new DataGeneratorService().GeneratePerAgeWithPercentiles(source, _outDir);
+
+            var manifest = JsonSerializer.Deserialize<DatasetManifest>(
+                File.ReadAllText(Path.Combine(_outDir, DatasetManifest.FileName)))!;
+            manifest.SourceFileName.Should().Be(sourceName);
+            var actualDate = manifest.SourceExportDate?.ToString("yyyy-MM-dd");
+            actualDate.Should().Be(exportDate);
+            manifest.SourceRevision.Should().Be(revision);
+            manifest.SourceSha256.Should().Be(Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(source))));
+            manifest.RecordsRead.Should().Be(3);
+            manifest.RecordsUsed.Should().Be(2);
+            manifest.ExcludedRecords["Bodyweight"].Should().Be(1);
+
+            var artifact = GetFileForAge(25);
+            manifest.ArtifactSha256.Keys.Should().Equal(Path.GetFileName(artifact));
+            manifest.ArtifactSha256[Path.GetFileName(artifact)].Should().Be(
+                Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(artifact))));
+        }
+
         [Fact]
         public void Global_PerSex_DotsWilks_DistinctArrays_And_Counts()
         {
             WriteCsv(
-                "Place,Age,Sex,WeightClassKg,Tested,Equipment,Best3BenchKg,Best3SquatKg,Best3DeadliftKg,Dots,Wilks",
+                "Place,Age,Sex,BodyweightKg,Tested,Equipment,Best3BenchKg,Best3SquatKg,Best3DeadliftKg,Dots,Wilks",
                 "1,25,M,93,Yes,raw,100,200,300,15,20",
                 "2,25,M,93,No,raw,50,150,250,12,18",
                 "1,25,F,63,Yes,raw,60,120,180,10,16"
@@ -82,7 +118,7 @@ namespace GymCalculator.Tests.Unit
         public void PerWeight_Sex_Tested_Equipment_DistinctCurves_And_PerMetricCounts()
         {
             WriteCsv(
-                "Place,Age,Sex,WeightClassKg,Tested,Equipment,Best3BenchKg,Best3SquatKg,Best3DeadliftKg,Dots,Wilks",
+                "Place,Age,Sex,BodyweightKg,Tested,Equipment,Best3BenchKg,Best3SquatKg,Best3DeadliftKg,Dots,Wilks",
                 "1,25,M,93,Yes,raw,100,200,300,15,20",
                 "2,25,M,93,Yes,raw,100,210,310,14,19",
                 "3,25,M,93,Yes,single-ply,0,250,320,13,18"
@@ -115,7 +151,7 @@ namespace GymCalculator.Tests.Unit
         public void MetricNull_When_LessThanTwoValid_InGroup()
         {
             WriteCsv(
-                "Place,Age,Sex,WeightClassKg,Tested,Equipment,Best3BenchKg,Best3SquatKg,Best3DeadliftKg,Dots,Wilks",
+                "Place,Age,Sex,BodyweightKg,Tested,Equipment,Best3BenchKg,Best3SquatKg,Best3DeadliftKg,Dots,Wilks",
                 "1,25,M,83,Yes,raw,100,0,0,12,18",
                 "2,25,M,83,Yes,raw,0,0,0,13,19"
             );
@@ -140,7 +176,7 @@ namespace GymCalculator.Tests.Unit
         public void TwoLifters_SameValue_Yields_SingleBreakpoint_With_Count2()
         {
             WriteCsv(
-                "Place,Age,Sex,WeightClassKg,Tested,Equipment,Best3BenchKg,Best3SquatKg,Best3DeadliftKg,Dots,Wilks",
+                "Place,Age,Sex,BodyweightKg,Tested,Equipment,Best3BenchKg,Best3SquatKg,Best3DeadliftKg,Dots,Wilks",
                 "1,24,M,74,Yes,raw,150,0,0,12,18",
                 "2,24,M,74,Yes,raw,150,0,0,13,19"
             );
@@ -161,6 +197,71 @@ namespace GymCalculator.Tests.Unit
                  .Should().Equal(150.0);
             bench.GetProperty("Pcts").EnumerateArray().Select(e => e.GetDouble())
                  .Should().Equal(100.0);
+        }
+
+        [Theory]
+        [InlineData("M", "59", "66", "59")]
+        [InlineData("M", "59.01", "66", "66")]
+        [InlineData("M", "93", "100", "93")]
+        [InlineData("M", "93.01", "100", "105")]
+        [InlineData("M", "120", "120", "120")]
+        [InlineData("M", "120.01", "120+", "120+")]
+        [InlineData("M", "131.5", "120+", "120+")]
+        [InlineData("F", "47", "52", "47")]
+        [InlineData("F", "47.01", "52", "52")]
+        [InlineData("F", "84", "84", "84")]
+        [InlineData("F", "84.01", "84+", "84+")]
+        [InlineData("F", "91.5", "84+", "84+")]
+        [InlineData("M", "85", "", "93")]
+        [InlineData("F", "60", "invalid", "63")]
+        public void WeightClass_Uses_MeasuredBodyweight(string sex, string bodyweight, string recordedClass, string expectedClass)
+        {
+            WriteCsv(
+                "Place,Age,Sex,BodyweightKg,WeightClassKg,Tested,Equipment,Best3BenchKg,Best3SquatKg,Best3DeadliftKg,Dots,Wilks",
+                $"1,25,{sex},{bodyweight},{recordedClass},Yes,raw,100,200,300,15,20"
+            );
+
+            new DataGeneratorService().GeneratePerAgeWithPercentiles(_csvPath, _outDir);
+
+            using var document = JsonDocument.Parse(File.ReadAllText(GetFileForAge(25)));
+            var classes = document.RootElement.GetProperty("Sex").GetProperty(sex).GetProperty("WeightClasses");
+
+            classes.EnumerateObject().Select(c => c.Name).Should().Equal(expectedClass);
+            classes.GetProperty(expectedClass).GetProperty("Tested").GetProperty("Equipment")
+                   .GetProperty("all").GetProperty("Count").GetInt32().Should().Be(1);
+        }
+
+        [Fact]
+        public void InvalidBodyweights_AreExcluded_EvenWithValidRecordedClass()
+        {
+            WriteCsv(
+                "Place,Age,Sex,BodyweightKg,WeightClassKg,Tested,Equipment,Best3BenchKg,Best3SquatKg,Best3DeadliftKg,Dots,Wilks",
+                "1,25,M,90,93,Yes,raw,100,200,300,15,20",
+                "2,25,M,91,,Yes,raw,120,210,310,16,21",
+                "3,25,M,,93,Yes,raw,130,220,320,17,22",
+                "4,25,M,0,93,Yes,raw,140,230,330,18,23",
+                "5,25,M,-1,93,Yes,raw,150,240,340,19,24",
+                "6,25,M,NaN,93,Yes,raw,160,250,350,20,25",
+                "7,25,M,Infinity,93,Yes,raw,170,260,360,21,26",
+                "8,25,M,invalid,93,Yes,raw,180,270,370,22,27",
+                "9,25,M,120+,120+,Yes,raw,190,280,380,23,28"
+            );
+
+            new DataGeneratorService().GeneratePerAgeWithPercentiles(_csvPath, _outDir);
+
+            using var document = JsonDocument.Parse(File.ReadAllText(GetFileForAge(25)));
+            var root = document.RootElement;
+            var global = root.GetProperty("Global").GetProperty("M");
+            global.GetProperty("Count").GetInt32().Should().Be(2);
+            global.GetProperty("Dots").GetProperty("Count").GetInt32().Should().Be(2);
+            global.GetProperty("Wilks").GetProperty("Count").GetInt32().Should().Be(2);
+
+            var classes = root.GetProperty("Sex").GetProperty("M").GetProperty("WeightClasses");
+            classes.EnumerateObject().Select(c => c.Name).Should().Equal("93");
+            var bench = classes.GetProperty("93").GetProperty("Tested").GetProperty("Equipment")
+                               .GetProperty("all").GetProperty("Bench");
+            bench.GetProperty("Count").GetInt32().Should().Be(2);
+            bench.GetProperty("Values").EnumerateArray().Select(e => e.GetDouble()).Should().Equal(100.0, 120.0);
         }
     }
 }

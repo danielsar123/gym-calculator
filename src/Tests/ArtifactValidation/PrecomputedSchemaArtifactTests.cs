@@ -1,6 +1,7 @@
 ﻿using FluentAssertions;
 using GymCalculator.DataGenerator.Models;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -28,7 +29,7 @@ namespace GymCalculator.Tests.ArtifactValidation
 
             Directory.Exists(root).Should().BeTrue($"Precomputed dir not found: {root}");
 
-            var files = Directory.GetFiles(root, "*.json");
+            var files = Directory.GetFiles(root, "precomputed_*.json");
             files.Length.Should().BeGreaterThan(0, "no precomputed files found");
 
             int totalFiles = 0, totalCurves = 0, totalIssues = 0;
@@ -109,6 +110,32 @@ namespace GymCalculator.Tests.ArtifactValidation
 
             Console.WriteLine($"Validated {totalFiles} files, {totalCurves} curves, issues found: {totalIssues}");
             totalIssues.Should().Be(0, "All curves should pass structural/monotonic checks");
+        }
+
+        [Fact]
+        public void Manifest_Describes_Complete_And_Unmodified_Artifacts()
+        {
+            var root = Environment.GetEnvironmentVariable("GYMCALC_PRECOMP_DIR");
+            if (string.IsNullOrWhiteSpace(root))
+                throw new InvalidOperationException("GYMCALC_PRECOMP_DIR must be set for Artifact tests.");
+
+            var manifest = JsonSerializer.Deserialize<DatasetManifest>(
+                File.ReadAllText(Path.Combine(root, DatasetManifest.FileName)))!;
+            manifest.ManifestVersion.Should().Be(1);
+            manifest.SourceSha256.Should().MatchRegex("^[0-9A-F]{64}$");
+            manifest.RecordsRead.Should().Be(manifest.RecordsUsed + manifest.ExcludedRecords.Values.Sum());
+            var files = Directory.GetFiles(root, "precomputed_*.json");
+            manifest.ArtifactSha256.Keys.Should().BeEquivalentTo(files.Select(Path.GetFileName));
+            long recordsUsed = 0;
+            foreach (var file in files)
+            {
+                var bytes = File.ReadAllBytes(file);
+                manifest.ArtifactSha256[Path.GetFileName(file)].Should().Be(Convert.ToHexString(SHA256.HashData(bytes)));
+                var artifact = JsonSerializer.Deserialize<PrecomputedAgeClass>(bytes)!;
+                recordsUsed += artifact.Global.Values.Sum(group => (long)group.Count);
+            }
+
+            recordsUsed.Should().Be(manifest.RecordsUsed);
         }
 
         private static int ValidateCurve(string label, MetricCurve c)

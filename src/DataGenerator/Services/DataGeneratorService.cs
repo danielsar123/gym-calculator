@@ -4,23 +4,38 @@ using GymCalculator.DataGenerator.Models;
 using GymCalculator.DataGenerator.Utilities;
 using GymCalculator.Utilities;
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace GymCalculator.DataGenerator.Services
 {
     public class DataGeneratorService
     {
+        private static readonly decimal[] MaleWeightLimits = { 59, 66, 74, 83, 93, 105, 120 };
+        private static readonly decimal[] FemaleWeightLimits = { 47, 52, 57, 63, 69, 76, 84 };
+        private static readonly Regex SourceFilePattern = new(
+            @"^openpowerlifting-(?<date>\d{4}-\d{2}-\d{2})(?:-(?<revision>[0-9a-f]{7,40}))?\.csv$",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
         public void GeneratePerAgeWithPercentiles(string csvPath, string outDir)
         {
             // AgeClass -> Sex -> NormWeightClass -> Bucket
             var buckets = new Dictionary<string, Dictionary<string, Dictionary<string, Bucket>>>();
 
             long totalRows = 0;
-            long skippedRows = 0;
+            long skippedPlace = 0;
+            long skippedAge = 0;
+            long skippedSex = 0;
+            long skippedBodyweight = 0;
 
             var numRecordsPerAgeClass = new Dictionary<string, long>(); // AgeClass -> count
+            var artifactHashes = new SortedDictionary<string, string>(StringComparer.Ordinal);
 
-            using var reader = new StreamReader(csvPath);
+            using var input = File.OpenRead(csvPath);
+            var sourceHash = Convert.ToHexString(SHA256.HashData(input));
+            input.Position = 0;
+            using var reader = new StreamReader(input);
             using var csv = new CsvReader(reader, CultureInfo.InvariantCulture);
 
             while (csv.Read())
@@ -32,13 +47,13 @@ namespace GymCalculator.DataGenerator.Services
                 // skip DQ / NS / DD / G etc (anything non-numeric or <1)
                 if (!int.TryParse(r.Place, out var place) || place < 1)
                 {
-                    skippedRows++;
+                    skippedPlace++;
                     continue;
                 }
 
                 if (!double.TryParse(r.Age, NumberStyles.Float, CultureInfo.InvariantCulture, out var ageDouble))
                 {
-                    skippedRows++;
+                    skippedAge++;
                     continue;
                 }
 
@@ -49,15 +64,15 @@ namespace GymCalculator.DataGenerator.Services
                 if (!string.Equals(sex, "M", StringComparison.OrdinalIgnoreCase) &&
                     !string.Equals(sex, "F", StringComparison.OrdinalIgnoreCase))
                 {
-                    skippedRows++;
+                    skippedSex++;
                     continue;
                 }
 
-                // normalize weight class per sex (IPF Open sets)
-                var wc = NormalizeWeightClass(r.WeightClassKg, sex!);
+                // Use the measured bodyweight, matching the web application's cohort selection.
+                var wc = NormalizeWeightClass(r.BodyweightKg, sex!);
                 if (wc == null)
                 {
-                    skippedRows++;
+                    skippedBodyweight++;
                     continue;
                 }
 
@@ -122,16 +137,57 @@ namespace GymCalculator.DataGenerator.Services
                 };
 
                 Directory.CreateDirectory(Path.GetDirectoryName(outputFile)!);
-                using var fs = File.Create(outputFile);
-                using var writer = new Utf8JsonWriter(fs, new JsonWriterOptions { Indented = true });
-                JsonSerializer.Serialize(writer, model);
+                using (var fs = File.Create(outputFile))
+                using (var writer = new Utf8JsonWriter(fs, new JsonWriterOptions { Indented = true }))
+                {
+                    JsonSerializer.Serialize(writer, model);
+                }
+
+                using var artifact = File.OpenRead(outputFile);
+                artifactHashes[Path.GetFileName(outputFile)] = Convert.ToHexString(SHA256.HashData(artifact));
                 Console.WriteLine($"Wrote {Path.GetFileName(outputFile)}");
             }
+
+            var skippedRows = skippedPlace + skippedAge + skippedSex + skippedBodyweight;
+            var sourceFileName = Path.GetFileName(csvPath);
+            var sourceVersion = SourceFilePattern.Match(sourceFileName);
+            var exportDate = DateOnly.TryParseExact(sourceVersion.Groups["date"].Value,
+                "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsedDate)
+                ? parsedDate : (DateOnly?)null;
+            var revision = sourceVersion.Groups["revision"].Success
+                ? sourceVersion.Groups["revision"].Value.ToLowerInvariant() : null;
+            var manifest = new DatasetManifest
+            {
+                SourceExportDate = exportDate,
+                SourceRevision = revision,
+                SourceFileName = sourceFileName,
+                SourceSha256 = sourceHash,
+                GeneratedAtUtc = DateTimeOffset.UtcNow,
+                RecordsRead = totalRows,
+                RecordsUsed = totalRows - skippedRows,
+                ExcludedRecords = new Dictionary<string, long>
+                {
+                    ["Place"] = skippedPlace,
+                    ["Age"] = skippedAge,
+                    ["Sex"] = skippedSex,
+                    ["Bodyweight"] = skippedBodyweight
+                },
+                ArtifactSha256 = artifactHashes
+            };
+            Directory.CreateDirectory(outDir);
+            var manifestPath = Path.Combine(outDir, DatasetManifest.FileName);
+            File.WriteAllText(manifestPath + ".tmp", JsonSerializer.Serialize(manifest, new JsonSerializerOptions { WriteIndented = true }));
+            File.Move(manifestPath + ".tmp", manifestPath, overwrite: true);
+            Console.WriteLine($"Wrote {DatasetManifest.FileName}");
 
             Console.WriteLine("----- DATA GENERATION SUMMARY -----");
             Console.WriteLine($"Total rows read: {totalRows}");
             Console.WriteLine($"Total rows skipped: {skippedRows}");
             Console.WriteLine($"Total rows used: {totalRows - skippedRows}");
+            Console.WriteLine($"Excluded by finishing place: {skippedPlace}");
+            Console.WriteLine($"Excluded by age: {skippedAge}");
+            Console.WriteLine($"Excluded by sex: {skippedSex}");
+            Console.WriteLine($"Excluded by bodyweight: {skippedBodyweight}");
             Console.WriteLine();
 
             foreach (var kv in numRecordsPerAgeClass.OrderBy(k => k.Key))
@@ -205,31 +261,24 @@ namespace GymCalculator.DataGenerator.Services
             };
         }
 
-        // --- Normalization (IPF Open classes) ---
-        // Men: 59,66,74,83,93,105,120,120+
-        // Women: 47,52,57,63,69,76,84,84+
-        private static string? NormalizeWeightClass(string raw, string sex)
+        // Normalize actual bodyweight into the same upper-inclusive bands as Gym Ranker.
+        private static string? NormalizeWeightClass(string rawBodyweight, string sex)
         {
-            if (string.IsNullOrWhiteSpace(raw)) return null;
-
-            // parse values like "93" or "93+" or "93.5"
-            if (!double.TryParse(raw.TrimEnd('+'),
-                                  NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign,
-                                  CultureInfo.InvariantCulture,
-                                  out var w))
+            if (!decimal.TryParse(rawBodyweight, NumberStyles.Float, CultureInfo.InvariantCulture, out var bodyweight)
+                || bodyweight <= 0)
                 return null;
 
-            double[] thresholds = string.Equals(sex, "F", StringComparison.OrdinalIgnoreCase)
-                ? new[] { 47d, 52, 57, 63, 69, 76, 84 }
-                : new[] { 59d, 66, 74, 83, 93, 105, 120 };
+            var thresholds = string.Equals(sex, "F", StringComparison.OrdinalIgnoreCase)
+                ? FemaleWeightLimits
+                : MaleWeightLimits;
 
-            foreach (var t in thresholds)
+            foreach (var threshold in thresholds)
             {
-                if (w <= t) return $"{t}";
+                if (bodyweight <= threshold)
+                    return threshold.ToString(CultureInfo.InvariantCulture);
             }
-            // above highest threshold
-            var max = thresholds.Last();
-            return $"{max}+";
+
+            return thresholds[^1].ToString(CultureInfo.InvariantCulture) + "+";
         }
     }
 }
