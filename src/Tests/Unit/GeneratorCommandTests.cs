@@ -10,6 +10,12 @@ public class GeneratorCommandTests
     [Fact]
     public void MalformedCommandsCannotTriggerTheConfiguredPowerliftingExport()
     {
+        Assert.Equal(1, Program.Main(["references"]));
+        Assert.Equal(1, Program.Main(["references", "Data/CDC-US"]));
+        Assert.Equal(1, Program.Main(["references", "Data/CDC-US", "--output"]));
+        Assert.Equal(1, Program.Main(["repetitions"]));
+        Assert.Equal(1, Program.Main(["repetitions", " "]));
+        Assert.Equal(1, Program.Main(["repetitions", "--output", "invalid"]));
         Assert.Equal(1, Program.Main(["grip"]));
         Assert.Equal(1, Program.Main(["grip", "Data/CDC-US"]));
         Assert.Equal(1, Program.Main(["grip", "Data/CDC-US", " "]));
@@ -44,6 +50,11 @@ public class GeneratorCommandTests
             var failure = Assert.Throws<InvalidDataException>(() => Program.Main(["grip", folder.FullName, grip]));
             Assert.Contains("Unreviewed input DEMO_G", failure.Message);
             Assert.False(File.Exists(grip));
+            var staged = Path.Combine(folder.FullName, "references");
+            Assert.Throws<InvalidDataException>(() => Program.Main(["references", folder.FullName, staged]));
+            Assert.False(Directory.Exists(staged));
+            Assert.Empty(Directory.EnumerateDirectories(folder.FullName, ".references-*"));
+            Assert.Throws<IOException>(() => Program.Main(["references", folder.FullName, powerlifting]));
             Assert.Equal(original, File.ReadAllText(manifest));
         }
         finally

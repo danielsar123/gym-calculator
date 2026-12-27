@@ -10,7 +10,7 @@ Gym Calculator prepares the offline references used by [RankMyLift](https://rank
 | Target lift | First available load at or above a chosen percentile, using the same curve and the selected unit. | Gym Ranker reads the individual-lift curves. No extra export. |
 | Grip strength | Combined best reading from each hand compared with weighted quartile thresholds for US adults aged 20+. | [NHANES 2011–14](docs/US-FITNESS.md) · 9,794 measured participants, 12 age and sex groups, `grip-v1.json` |
 | Military fitness | Numerical requirements for one defined test in each of five countries. These comparisons cannot determine admission. | [Published standards](docs/MILITARY.md) · 13 measurements, `military-v1.json` |
-| Push-ups and pull-ups | US Marine Corps PFT event points or observed Norwegian recruit quartiles, each with its own protocol. | Gym Ranker maintains these rules directly. See its `docs/PUSH-PULL.md`. No raw recruit data or additional export. |
+| Push-ups and pull-ups | US Marine Corps PFT event points or observed Norwegian recruit quartiles, each with its own protocol. | [Event scales and study cutoffs](docs/DATA-CONTRACT.md#push-up-and-pull-up-references) · `usmc-v1.json` and `norwegian-recruits-v1.json` |
 
 ## Architecture
 
@@ -21,23 +21,27 @@ flowchart LR
         ECDF --> Files["Age files + checksummed manifest"]
         XPT["Four CDC files"] --> Grip["Survey weighting and precision checks"]
         Rules["Reviewed fitness limits"] --> Military["Protocol and target validation"]
+        Tables["Published PFT scores and recruit quartiles"] --> Reps["Scoring scales and study cutoffs"]
+        Grip --> References["Four JSON files across three folders, each with a manifest"]
+        Military --> References
+        Reps --> References
     end
     subgraph Web["Gym Ranker"]
         Files --> Cache["Private snapshot and age cache"]
         Cache --> Power["Percentiles and lift targets"]
-        Grip --> Resources["Embedded JSON references"]
-        Military --> Resources
-        Resources --> Tools["Grip and military comparisons"]
-        Tables["Published points and recruit cutoffs"] --> Reps["Push-ups and pull-ups"]
+        References --> Reader["Verify hashes and cache references"]
+        Reader --> Tools["Grip, military and repetition comparisons"]
     end
 ```
 
-The [data contract](docs/DATA-CONTRACT.md) defines the keys, counts, units and compatibility checks. The competition snapshot is versioned independently of the small embedded resources. Never place source data, large snapshots or participant identifiers in a public web directory or commit them to Git.
+The [data contract](docs/DATA-CONTRACT.md) defines the keys, counts, units and compatibility checks. The competition snapshot has a separate manifest and can be refreshed independently. Never place source data, large snapshots or participant identifiers in a public web directory or commit them to Git.
 
 | Path | Responsibility |
 | --- | --- |
 | `src/DataGenerator/Program.cs` | Dispatches independent commands. |
-| `src/DataGenerator/Services`, `Models` and `Utilities` | Competition CSV ingestion, cohort assignment, statistical calculations and manifest. |
+| `src/DataGenerator/Services/DataGeneratorService.cs`, `Models` and `Utilities` | Competition CSV ingestion, cohort assignment, statistical calculations and manifest. |
+| `src/DataGenerator/Services/ReferenceGenerator.cs` | Stages grip, military and repetition folders and hashes each output. |
+| `src/DataGenerator/Repetitions` | Marine Corps scoring scales and Norwegian study cutoffs for both exercises. |
 | `src/DataGenerator/Survey` | Restricted SAS transport reader, source hash checks, survey design and grip cutoffs. |
 | `src/DataGenerator/Military` | Versioned fitness requirements, source attribution and validation. |
 | `src/Tests` | Unit, artifact and performance tests using xUnit. |
@@ -64,18 +68,40 @@ The tests check file hashes and manifest totals, group sizes, metric-specific de
 
 ## Generate references locally
 
-Run each command independently with a fresh destination. The survey and military commands reject existing files. The competition command can overwrite existing partitions, so always use a new directory. The examples assume the reviewed inputs are already available locally.
+The two pipelines run independently. Use the existing reviewed inputs and a fresh staging directory for each run. The competition command can overwrite existing partitions. The `references` command requires a new destination and writes only to staging.
 
 ```powershell
 dotnet run --project src/DataGenerator -c Release --no-build -- --input 'C:\data\openpowerlifting-2026-12-26-a3d94123.csv' --output artifacts/next/percentiles
-dotnet run --project src/DataGenerator -c Release --no-build -- grip Data/CDC-US artifacts/next/grip-v1.json
-dotnet run --project src/DataGenerator -c Release --no-build -- military artifacts/next/military-v1.json
+dotnet run --project src/DataGenerator -c Release --no-build -- references Data/CDC-US artifacts/next/references
 ```
 
 - **Powerlifting.** Preserve the original export filename. Named arguments override `DataGenerator:InputCsvPath` and `DataGenerator:OutputDirectory` in the working directory's `appsettings.json`. Run the full suite against the generated folder before using it locally in Gym Ranker.
 - **Grip.** Place the original `DEMO_G.xpt`, `DEMO_H.xpt`, `MGX_G.xpt` and `MGX_H.xpt` files in the ignored survey folder. Check the cycle counts and every weighted threshold against the [survey evidence](docs/US-FITNESS.md). The original source materials are freely available through CDC/NCHS. This independent analysis and its links imply no endorsement by CDC, ATSDR, HHS or the US government.
 - **Military.** Check the applicable role, test stage and intake before changing any limit. The [source review](docs/MILITARY.md) covers reuse conditions and edition-specific corrections.
-- **Consumer verification.** [Compare the two small outputs](docs/DATA-CONTRACT.md#comparing-the-embedded-resources) with the reviewed resources in `GymRanker.BLL/Models`. Review any change to the thresholds, grouping, credits and checksum before replacing them. Rebuild and run Gym Ranker's tests whenever an embedded resource changes.
+- **Push-ups and pull-ups.** Compare the [two repetition references](docs/DATA-CONTRACT.md#push-up-and-pull-up-references) with the published event table and study figure. The generator uses reviewed constants and attribution. No participant files or network access are needed for those tables.
+
+### Review in Gym Ranker
+
+Check the [folder inventory and hashes](docs/DATA-CONTRACT.md#reference-folders-and-manifests) and compare the cutoffs, rules and credits with the prior release. To try the staged files without replacing any data, run the following from the Gym Calculator root and start Gym Ranker in the same shell.
+
+```powershell
+$env:References__BaseDir = (Resolve-Path -LiteralPath 'artifacts/next/references' -ErrorAction Stop).Path
+$env:GYMRANKER_REFERENCE_DIR = $env:References__BaseDir
+dotnet test ../gym-ranker/GymRanker.sln -c Release
+```
+
+- **First installation.** The sibling web project reads from `GymRanker.Presentation/Data` by default. Copy the reviewed `GripStrength`, `Military` and `Repetitions` folders intact into that directory only if the destinations are absent. Leave `Percentiles` untouched. Git ignores all four folders. The web project copies their JSON files into build and publish output.
+- **Refresh.** Keep the prior set for rollback. Point `References__BaseDir` at a fresh, verified root containing all three reference folders. The separate `GYMRANKER_REFERENCE_DIR` variable selects the staged files for Ranker’s regression tests. Restart Gym Ranker and check each calculator. To return to the default locations, clear both overrides in the launch shell and restart. Neither setting changes the powerlifting path.
+
+### Standalone exports
+
+The `grip` and `military` commands each write a single file without a manifest for inspection. The `repetitions` command writes both repetition files and their manifest directly into a new directory. All three commands require an unused destination. Use `references` to produce all three folders together.
+
+```powershell
+dotnet run --project src/DataGenerator -c Release --no-build -- grip Data/CDC-US artifacts/next/grip-v1.json
+dotnet run --project src/DataGenerator -c Release --no-build -- military artifacts/next/military-v1.json
+dotnet run --project src/DataGenerator -c Release --no-build -- repetitions artifacts/next/Repetitions
+```
 
 ## Competition snapshot and performance
 

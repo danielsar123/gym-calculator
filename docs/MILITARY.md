@@ -32,11 +32,6 @@ The narrow use here is to implement factual limits and write original instructio
 
 1. Recheck each source, amendments and reuse conditions for the specified role and intake. Retain historical labels for older cycles. Confirm New Zealand's scoring protocol before considering shared press-up inputs. Revisit the UK licensing position if the scope grows.
 2. Update `src/DataGenerator/Military/MilitaryGenerator.cs`, its review date and the boundary tests. See the [data contract](DATA-CONTRACT.md#military-fitness-reference) for the mirrored models.
-3. Build and run the tests documented in the README. From the repository root, generate into a fresh path under the ignored artifacts directory. Existing files are protected against overwrite.
-
-```powershell
-dotnet run --project src/DataGenerator -- military artifacts/next/military-v1.json
-```
-
-4. Compare all groupings, values, units and attributions against the reviewed sources. Transfer only the small JSON reference to Gym Ranker's `GymRanker.BLL/Models/military-v1.json`. Review the normalized digest in `MilitaryComparison.cs`. Compare with the [reviewed reference hashes](DATA-CONTRACT.md#comparing-the-embedded-resources).
-5. Rebuild and test the consumer. Check exact limits, missing alternatives and both scoring tables. A source revision can change eligibility or the meaning of an event even if the numeric limit stays the same.
+3. Follow the [generation instructions](../README.md#generate-references-locally) to stage a new set. Check `Military/military-v1.json` against the original sources for groupings, values, units and attribution.
+4. Test the staged files using the [Gym Ranker review steps](../README.md#review-in-gym-ranker). Always keep the military file and its own `dataset-manifest.json` together.
+5. Check exact limits, missing alternatives and both scoring tables. A source revision can change eligibility or the meaning of an event even if the numeric limit stays the same.

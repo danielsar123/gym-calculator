@@ -11,6 +11,12 @@ namespace GymCalculator.DataGenerator
             // Named reference exports must never fall through to a configured CSV run.
             switch (args)
             {
+                case ["references", var cdcDirectory, var root] when HasPath(cdcDirectory) && HasPath(root):
+                    ReferenceGenerator.WriteAll(cdcDirectory, root);
+                    return 0;
+                case ["repetitions", var repetitionDirectory] when HasPath(repetitionDirectory):
+                    ReferenceGenerator.WriteRepetitions(repetitionDirectory);
+                    return 0;
                 case ["grip", var directory, var gripPath] when HasPath(directory) && HasPath(gripPath):
                     Survey.GripGenerator.Generate(directory, gripPath);
                     return 0;
@@ -18,7 +24,14 @@ namespace GymCalculator.DataGenerator
                     Military.MilitaryGenerator.Write(militaryPath);
                     return 0;
                 case [var command, ..] when !command.StartsWith('-') && !command.StartsWith('/') && !command.Contains('='):
-                    Console.Error.WriteLine("Use grip <CDC directory> <output.json>, military <output.json> or --input <csv> --output <directory>.");
+                    Console.Error.WriteLine("""
+                        Use one of the following commands:
+                          references <CDC directory> <new directory>
+                          repetitions <new directory>
+                          grip <CDC directory> <output.json>
+                          military <output.json>
+                          --input <csv> --output <directory>
+                        """);
                     return 1;
             }
 

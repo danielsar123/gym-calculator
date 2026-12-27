@@ -1,6 +1,6 @@
 # Powerlifting calculation methodology
 
-This audit covers the corrected December 2026 OpenPowerlifting snapshot. The [data contract](DATA-CONTRACT.md) describes how the competition files fit alongside the separate [US survey](US-FITNESS.md) and [military](MILITARY.md) references.
+This audit covers the corrected December 2026 OpenPowerlifting snapshot. The [data contract](DATA-CONTRACT.md) describes how the competition files fit alongside the separate [US survey](US-FITNESS.md), [military](MILITARY.md) and [repetition](DATA-CONTRACT.md#push-up-and-pull-up-references) references.
 
 ## 1. Source and scope
 

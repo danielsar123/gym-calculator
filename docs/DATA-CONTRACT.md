@@ -1,6 +1,6 @@
 # RankMyLift data contract
 
-Gym Calculator generates three independent outputs. [Build and generation commands](../README.md#generate-references-locally) are documented in the README. Keep model definitions and units aligned with Gym Ranker when changing any format. The web application also maintains its own Marine Corps PFT scoring rules and published Norwegian recruit quartiles, separate from the three outputs here.
+Gym Calculator prepares the powerlifting snapshot and three reference folders for Gym Ranker. Each folder has its own manifest. Keep model definitions and units aligned with Gym Ranker when changing any format. See the [build and generation commands](../README.md#generate-references-locally).
 
 ## Competition snapshot
 
@@ -78,9 +78,48 @@ Each new generation writes `dataset-manifest.json` in the snapshot directory aft
 
 The generator hashes the source file before reading its contents, using the same open file stream. The artifact hashes identify the exact JSON files belonging to that snapshot. Manifest validation checks the file inventory, hashes and aggregate record count. Gym Ranker verifies each age-specific file against the manifest before caching it and displays the declared source export date and revision. Snapshot directories from older generations can still be used, with the source version unavailable when no manifest exists.
 
+## Reference folders and manifests
+
+The `references` command creates a new directory with the following contents. Use this root for `References__BaseDir` or [transfer the three reviewed folders](../README.md#review-in-gym-ranker) to Gym Ranker's private `GymRanker.Presentation/Data` directory. The competition folder `Percentiles` follows its own contract above.
+
+| Folder and `Dataset` | Files covered by that folder’s `dataset-manifest.json` |
+| --- | --- |
+| `GripStrength` | `grip-v1.json` |
+| `Military` | `military-v1.json` |
+| `Repetitions` | `usmc-v1.json`, `norwegian-recruits-v1.json` |
+
+Each manifest contains `SchemaVersion` (integer 1), `Dataset` (the exact folder name) and `ArtifactSha256` (a map from each filename above to the SHA-256 digest of its exact bytes). Preserve the military manifest's Spanish `Credit` and source link when copying or redistributing this adaptation. The [military reuse review](MILITARY.md#reuse-review) gives the required attribution.
+
+A reference refresh must keep the manifest and its files together. Even a line-ending change affects the digest. Hashes detect mismatched files but cannot establish source authenticity. Review source changes separately. To check all four files from the Gym Calculator root, run the following after [generation](../README.md#generate-references-locally).
+
+```powershell
+$root = 'artifacts/next/references'
+$expected = @{
+    GripStrength = @('grip-v1.json')
+    Military = @('military-v1.json')
+    Repetitions = @('usmc-v1.json', 'norwegian-recruits-v1.json')
+}
+foreach ($dataset in $expected.Keys) {
+    $folder = Join-Path $root $dataset
+    $manifest = Get-Content -LiteralPath "$folder/dataset-manifest.json" -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+    $names = @($manifest.ArtifactSha256.PSObject.Properties.Name)
+    if ($manifest.SchemaVersion -ne 1 -or $manifest.Dataset -cne $dataset -or $names.Count -ne $expected[$dataset].Count) {
+        throw "Unexpected manifest for $dataset"
+    }
+    foreach ($name in $expected[$dataset]) {
+        $hash = Get-FileHash -LiteralPath "$folder/$name" -Algorithm SHA256 -ErrorAction Stop
+        if ($names -cnotcontains $name -or $hash.Hash -ne $manifest.ArtifactSha256.$name) {
+            throw "Unexpected digest for $name"
+        }
+    }
+}
+```
+
 ## Adult grip reference
 
-The [NHANES grip pipeline](US-FITNESS.md) writes a separate JSON resource. The generator verifies four input hashes, reconstructs each combined value and reports unweighted group sizes, design degrees of freedom and a precision diagnostic. Only aggregate values and provenance reach the web application.
+The grip manifest also includes `SurveyAdultCount`, the number of adults aged 20+ in both grip files before checking for a usable result. Subtracting the sum of the group counts from this denominator gives the number excluded for missing measurements.
+
+The [NHANES grip pipeline](US-FITNESS.md) writes `GripStrength/grip-v1.json`. The generator verifies four input hashes, reconstructs each combined value and reports unweighted group sizes, design degrees of freedom and a precision diagnostic. Only aggregate values and provenance reach the web application.
 
 `Version` is `nhanes-grip-2011-14-v1`. `Sources` maps the four original XPT stems to SHA-256 digests. `Groups` contains exactly twelve distinct combinations of `Sex` (F/M) and `Age` (decade lower bound 20 through 70, with 70 open-ended). Each carries an unweighted `Count` and three strictly increasing survey-weighted thresholds `P25`, `Median` and `P75` in combined kg. An exact match reaches the threshold. No intermediate ranks are inferred. The consumer rejects unsupported references and never substitutes an adjacent group. Review and version any new source, calculation or schema with its consumer.
 
@@ -93,27 +132,22 @@ The independent `military-v1` contract describes five published tests and 13 mea
 - `Version` identifies the schema. `ReviewedUtc` is the date of the source review. The individual test credits and scope carry edition details.
 - `Movements` maps each unique `Key` to a display label, unit and protocol. Maximums use `time` in whole seconds or `seconds` for Spanish agility in tenths. Minimums use `hold` in whole seconds, `reps` in integers, or decimal `kg` and `m`.
 - Each item in `Tests` carries a country code, label, test name, scope, credit, official source, reuse reference and `Requirements`. All outer groups are required. Any one target in an inner group satisfies that group. Targets reference a movement by key with inclusive decimal `Male` and `Female` limits.
-- The generator rejects missing or repeated country codes, invalid source URLs, unknown units, missing protocols, empty groups, unused or undefined movements, repeated keys within a test and nonpositive thresholds. Gym Ranker verifies the SHA-256 digest of the UTF-8 JSON after normalizing line breaks to LF. Review changes in both repositories before updating the digest.
+- The generator rejects missing or repeated country codes, invalid source URLs, unknown units, missing protocols, empty groups, unused or undefined movements, repeated keys within a test and nonpositive thresholds.
 
-## Comparing the embedded resources
+## Push-up and pull-up references
 
-Both resources live in `GymRanker.BLL/Models` and are embedded in the BLL assembly. Compare UTF-8 content after normalizing line endings to LF, since a Windows checkout can change the physical bytes. The SHA-256 values for the reviewed references are listed below.
+The two files in `Repetitions` share one manifest. Each contains a `Version`, a `Source` link, a `Credit` and a `Groups` array. The generator serializes reviewed values from the published table and figure. Gym Ranker applies the scoring or comparison logic at request time. Keep source versions, exceptions, protocols and attribution synchronized with Gym Ranker's `docs/PUSH-PULL.md` and its calculator pages.
 
-| File | SHA-256 with LF line endings |
-| --- | --- |
-| `grip-v1.json` | `CF9EC1163285900FC4A7442307640FB5B129BB49CC97B4280251E7EAA47FF982` |
-| `military-v1.json` | `90E2FD8E637090969F27A13C39A2EF087583FE4889D063BF0EA4F535EDC8E61F` |
+### Marine Corps event points
 
-Use the exact file bytes when checking the competition manifest and original CDC files. Line-ending normalization applies only to the small references above.
+`usmc-v1.json` uses version `usmc-pft-v1`. The reference covers the [Marine Corps Physical Fitness Test, table 2-2](https://www.marines.mil/Portals/1/Publications/MCO%206100.13A%20W%20ADMIN%20CH-5%20%28SECURED%29.pdf?ver=_Cd9D-v4wfAiMrAXq3Y-Mw%3D%3D#page=34). The [Initial Strength Test](MILITARY.md#published-targets) is a separate recruitment standard.
 
-For sibling checkouts, run this local comparison after generating the two small outputs in `artifacts/next`. If the content differs, review the release, methodology and source changes before updating any consumer digest.
+- Each scoring `Table` (M/F) has eight age bands. `Start` and `End` are inclusive, with a null upper end for 51+. Enlisted recruits use the 17–20 band regardless of age. Combat arms Marines use the male table under the [2026 update](https://www.marines.mil/News/Press-Releases/Press-Release-Display/Article/4363803/marine-corps-announces-updated-physical-fitness-standards/).
+- `Push` and `Pull` describe two-minute push-ups and untimed pull-ups. `Minimum` and `Maximum` are repetition counts. `Floor` and `Cap` are the corresponding points. Below the minimum, the attempt falls short. At or above the maximum, award the cap. Between these limits interpolate linearly and round midpoint ties upward.
+- Only one event counts. Verify both alternatives against the published table after changes. For men aged 21–25, 87 push-ups and 14 pull-ups both earn 70 points, while 15 pull-ups earn 73. These standards have no sample denominator or population percentile.
 
-```powershell
-foreach ($name in 'grip-v1.json', 'military-v1.json') {
-    $generated = Get-Content -LiteralPath "artifacts/next/$name" -Encoding UTF8 -Raw -ErrorAction Stop
-    $embedded = Get-Content -LiteralPath "../gym-ranker/GymRanker.BLL/Models/$name" -Encoding UTF8 -Raw -ErrorAction Stop
-    if ($generated.Replace("`r`n", "`n") -cne $embedded.Replace("`r`n", "`n")) {
-        throw "Unexpected change in $name"
-    }
-}
-```
+### Norwegian recruit quartiles
+
+`norwegian-recruits-v1.json` uses version `norwegian-recruits-v1`. Each `Sex` (M/F) has `Push` and `Pull` groups containing `Lower`, `Median` and `Upper` in whole repetitions. Preserve zeros and ties. The women's 2020 vertical pull-up values are 0, 0 and 1. A score of zero therefore matches both lower cutoffs. The study covers selected entrants aged 17–29. Figure 4 does not report counts for each sex, year and event. Avoid assigning exact ranks or general adult norms.
+
+Adapted from Anders Aandstad, [Temporal changes in physical fitness in Norwegian male and female military conscripts between 2006 and 2020](https://pmc.ncbi.nlm.nih.gov/articles/PMC10100210/#sms14238-fig-0004), © 2022 the author, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The export selects published quartiles from panels 4A and 4C for continuous push-ups in 2016 and vertical overhand pull-ups in 2020. Underlying participant files are restricted and are never used here.

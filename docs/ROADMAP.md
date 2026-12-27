@@ -7,7 +7,7 @@
 | Powerlifting ranks and lift targets | The [competition snapshot](METHODOLOGY.md) supports inclusive ranks and individual lift targets. Each uses its metric-specific count. The lift cohorts include measured-bodyweight bands. DOTS and Wilks span all bodyweight bands. |
 | Adult grip | The [US survey reference](US-FITNESS.md) contains weighted quartile cutoffs for adults aged 20+ in 2011–14. Replicate the uncertainty estimates and review differential response before expanding to narrower groups. Assess Canadian published norms independently. |
 | Military fitness | The [five-country reference](MILITARY.md) describes one test per country. Recheck service rules, role eligibility, corrections and license scope for each intake. Reassess UK permissions before broader extraction. |
-| Push-ups and pull-ups | The web repository maintains US Marine Corps scoring rules and published Norwegian recruit quartiles. Neither source supports a national adult percentile by age. Any new population comparison needs compatible protocols, sampling evidence and reuse permission. |
+| Push-ups and pull-ups | The generator exports [US Marine Corps scoring scales and Norwegian recruit quartiles](DATA-CONTRACT.md#push-up-and-pull-up-references) together under one manifest. Neither source supports a national adult percentile by age. Any new population comparison needs compatible protocols, sampling evidence and reuse permission. |
 
 ## Research priorities
 

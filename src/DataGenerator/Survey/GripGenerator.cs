@@ -17,7 +17,8 @@ internal static class GripGenerator
     internal record Exam(int Stratum, int Psu, double Weight, int Age, string Sex);
     internal record Reading(Exam Exam, double Kg);
 
-    public static void Generate(string directory, string destination)
+    // Return the full adult denominator for the release manifest, including missing results.
+    public static int Generate(string directory, string destination)
     {
         CdcTable Load(string name)
         {
@@ -29,6 +30,7 @@ internal static class GripGenerator
 
         List<Exam> design = [];
         List<Reading> readings = [];
+        int surveyAdultCount = 0;
         foreach (var cycle in new[] { "G", "H" })
         {
             var demo = Load("DEMO_" + cycle);
@@ -63,6 +65,7 @@ internal static class GripGenerator
                 readings.Add(new(exam, kg));
                 usable++;
             }
+            surveyAdultCount += adults;
             Console.WriteLine($"{cycle}: {usable}/{adults} adults with both hands.");
         }
 
@@ -85,6 +88,7 @@ internal static class GripGenerator
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(destination))!);
         using var output = File.Open(destination, FileMode.CreateNew, FileAccess.Write);
         JsonSerializer.Serialize(output, snapshot, new JsonSerializerOptions { WriteIndented = true });
+        return surveyAdultCount;
     }
 
     internal static double Quantile(Reading[] sorted, double probability)
