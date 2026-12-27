@@ -8,6 +8,12 @@ namespace GymCalculator.DataGenerator
     {
         static void Main(string[] args)
         {
+            if (args is ["military", var destination])
+            {
+                Military.MilitaryGenerator.Write(destination);
+                return;
+            }
+
             // Build configuration (JSON first, then CLI overrides)
             var config = new ConfigurationBuilder()
                 .SetBasePath(Directory.GetCurrentDirectory())

@@ -71,3 +71,12 @@ Each new generation writes `dataset-manifest.json` in the snapshot directory aft
 | `ArtifactSha256` | Mapping from each generated percentile filename to its SHA-256. |
 
 The generator hashes the source file before reading its contents, using the same open file stream. The artifact hashes identify the exact JSON files belonging to that snapshot. Manifest validation checks the file inventory, hashes and aggregate record count. Gym Ranker verifies each age-specific file against the manifest before caching it and displays the declared source export date and revision. Snapshot directories from older generations can still be used, with the source version unavailable when no manifest exists.
+
+## Military fitness reference
+
+The independent `military-v1` contract describes five published tests and 13 measurements. It has no dependency on the percentile artifacts or their manifest. The [review and generation guide](MILITARY.md) lists the sources and reuse terms.
+
+- `Version` identifies the schema. `ReviewedUtc` is the date of the source review. The individual test credits and scope carry edition details.
+- `Movements` maps each unique `Key` to a display label, unit and protocol. Maximums use `time` in whole seconds or `seconds` for Spanish agility in tenths. Minimums use `hold` in whole seconds, `reps` in integers, or decimal `kg` and `m`.
+- Each item in `Tests` carries a country code, label, test name, scope, credit, official source, reuse reference and `Requirements`. All outer groups are required. Any one target in an inner group satisfies that group. Targets reference a movement by key with inclusive decimal `Male` and `Female` limits.
+- The generator rejects missing or repeated country codes, invalid source URLs, unknown units, missing protocols, empty groups, unused or undefined movements, repeated keys within a test and nonpositive thresholds. Gym Ranker verifies the SHA-256 digest of the UTF-8 JSON after normalizing line breaks to LF. Review changes in both repositories before updating the digest.

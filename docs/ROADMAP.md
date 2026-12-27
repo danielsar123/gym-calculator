@@ -27,3 +27,7 @@ All priorities are proposed research recommendations and require implementation 
 - Document population differences between competition results and general-population or health survey norms, including survey weighting and measurement protocols where applicable.
 
 For product priorities and public implementation details, see the companion Gym Ranker repository's `docs/ROADMAP.md`.
+
+## Military fitness prototype
+
+The [five-country reference](MILITARY.md) adds a separate offline export for published fitness limits. It leaves the powerlifting methodology and manifest unchanged. Recheck each intake notice and applicable reuse terms before refreshing the snapshot. Additional roles need their own eligibility scope and verified event protocols.
