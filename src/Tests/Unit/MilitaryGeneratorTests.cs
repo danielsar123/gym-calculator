@@ -41,6 +41,44 @@ public class MilitaryGeneratorTests
     }
 
     [Fact]
+    public void RejectsUnitThatChangesAnEventsScoringDirection()
+    {
+        var data = MilitaryGenerator.Create();
+        int run = Array.FindIndex(data.Movements, m => m.Key == "run2");
+        data.Movements[run] = data.Movements[run] with { Unit = "hold" };
+        Assert.Throws<InvalidDataException>(() => MilitaryGenerator.Validate(data));
+    }
+
+    public static TheoryData<string, decimal, decimal> InputLimits => new()
+    {
+        { "mile", 5999m, 1.5m },
+        { "plank", 5999m, 0.5m },
+        { "pull", 999m, 2.5m },
+        { "agility", 999.9m, 15.41m },
+        { "throw", 999.99m, 3.101m },
+        { "thigh", 999.99m, 76.001m }
+    };
+
+    [Theory]
+    [MemberData(nameof(InputLimits))]
+    public void BothThresholdsMustBeRepresentable(string key, decimal maximum, decimal tooPrecise)
+    {
+        var data = MilitaryGenerator.Create();
+        var group = data.Tests.SelectMany(test => test.Requirements).Single(g => g.Any(t => t.Key == key));
+        int index = Array.FindIndex(group, t => t.Key == key);
+        var valid = new Target(key, maximum, maximum);
+        group[index] = valid;
+        MilitaryGenerator.Validate(data);
+        foreach (decimal invalid in new[] { 0m, -1m, maximum + 1m, tooPrecise })
+        {
+            group[index] = valid with { Male = invalid };
+            Assert.Throws<InvalidDataException>(() => MilitaryGenerator.Validate(data));
+            group[index] = valid with { Female = invalid };
+            Assert.Throws<InvalidDataException>(() => MilitaryGenerator.Validate(data));
+        }
+    }
+
+    [Fact]
     public void RejectsEmptyUnknownAndDuplicateRequirements()
     {
         var data = MilitaryGenerator.Create();

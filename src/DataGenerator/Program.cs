@@ -23,7 +23,7 @@ namespace GymCalculator.DataGenerator
                 case ["military", var militaryPath] when HasPath(militaryPath):
                     Military.MilitaryGenerator.Write(militaryPath);
                     return 0;
-                case [var command, ..] when !command.StartsWith('-') && !command.StartsWith('/') && !command.Contains('='):
+                case var _ when !IsCsvInvocation(args):
                     Console.Error.WriteLine("""
                         Use one of the following commands:
                           references <CDC directory> <new directory>
@@ -80,6 +80,28 @@ namespace GymCalculator.DataGenerator
 
             Console.WriteLine($"Done in {swTotal.Elapsed.TotalSeconds:F1}s");
             return 0;
+        }
+
+        // AddCommandLine silently accepts unknown keys. Reject them before loading
+        // configured CSV paths so a misspelled reference export cannot overwrite a snapshot.
+        internal static bool IsCsvInvocation(string[] args)
+        {
+            for (int i = 0; i < args.Length; i++)
+            {
+                string arg = args[i];
+                int prefix = arg.StartsWith("--", StringComparison.Ordinal) ? 2 : arg.StartsWith('/') ? 1 : 0;
+                int equals = arg.IndexOf('=');
+                if (prefix == 0 && equals < 0) return false;
+                string key = equals < 0 ? arg[prefix..] : arg[prefix..equals];
+                if (key.ToLowerInvariant() is not ("input" or "output" or "datagenerator:inputcsvpath" or "datagenerator:outputdirectory"))
+                    return false;
+                if (equals >= 0)
+                {
+                    if (!HasPath(arg[(equals + 1)..])) return false;
+                }
+                else if (++i >= args.Length || !HasPath(args[i])) return false;
+            }
+            return true;
         }
 
         private static bool HasPath(string path) => !string.IsNullOrWhiteSpace(path) && !path.StartsWith('-');

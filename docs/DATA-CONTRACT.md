@@ -132,7 +132,8 @@ The independent `military-v1` contract describes five published tests and 13 mea
 - `Version` identifies the schema. `ReviewedUtc` is the date of the source review. The individual test credits and scope carry edition details.
 - `Movements` maps each unique `Key` to a display label, unit and protocol. Maximums use `time` in whole seconds or `seconds` for Spanish agility in tenths. Minimums use `hold` in whole seconds, `reps` in integers, or decimal `kg` and `m`.
 - Each item in `Tests` carries a country code, label, test name, scope, credit, official source, reuse reference and `Requirements`. All outer groups are required. Any one target in an inner group satisfies that group. Targets reference a movement by key with inclusive decimal `Male` and `Female` limits.
-- The generator rejects missing or repeated country codes, invalid source URLs, unknown units, missing protocols, empty groups, unused or undefined movements, repeated keys within a test and nonpositive thresholds.
+- The generator and reader check the 13 movement keys and their units. Every limit must be positive and representable on the form. Runs, swimming and holds use whole seconds through 99:59. Repetitions use whole counts through 999, agility uses tenths through 999.9 seconds, and distances and loads use hundredths through 999.99 m or kg.
+- The generator rejects missing or repeated country codes, invalid source URLs, missing protocols, empty groups, unused or undefined movements and repeated keys within a test.
 
 ## Push-up and pull-up references
 

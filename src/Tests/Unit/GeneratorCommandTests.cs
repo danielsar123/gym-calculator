@@ -8,6 +8,22 @@ namespace GymCalculator.Tests.Unit;
 public class GeneratorCommandTests
 {
     [Fact]
+    public void OnlyRecognizedCsvOptionsMayUseConfiguredPaths()
+    {
+        Assert.True(Program.IsCsvInvocation([]));
+        Assert.True(Program.IsCsvInvocation(["--input", "source.csv", "--output=folder"]));
+        Assert.True(Program.IsCsvInvocation(["input=source.csv", "/output", "folder"]));
+        Assert.True(Program.IsCsvInvocation(["--DataGenerator:InputCsvPath=source.csv"]));
+        Assert.False(Program.IsCsvInvocation(["--repetitions", "folder"]));
+        Assert.False(Program.IsCsvInvocation(["--references", "Data/CDC-US", "folder"]));
+        Assert.False(Program.IsCsvInvocation(["--input", "source.csv", "--outpt", "folder"]));
+        Assert.False(Program.IsCsvInvocation(["--input", "--output", "folder"]));
+        Assert.False(Program.IsCsvInvocation(["--output="]));
+        Assert.False(Program.IsCsvInvocation(["--input"]));
+        Assert.False(Program.IsCsvInvocation(["military=target"]));
+    }
+
+    [Fact]
     public void MalformedCommandsCannotTriggerTheConfiguredPowerliftingExport()
     {
         Assert.Equal(1, Program.Main(["references"]));

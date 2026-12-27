@@ -62,11 +62,15 @@ public static class MilitaryGenerator
 
     public static void Validate(MilitarySnapshot snapshot)
     {
-        var keys = snapshot.Movements.Select(e => e.Key).ToHashSet();
-        if (keys.Count != snapshot.Movements.Length ||
-            snapshot.Movements.Any(e => string.IsNullOrWhiteSpace(e.Key) || string.IsNullOrWhiteSpace(e.Protocol) ||
-                e.Unit is not ("time" or "hold" or "seconds" or "reps" or "m" or "kg")))
-            throw new InvalidDataException("Each movement needs a unique key, a known unit and a protocol.");
+        if (snapshot.Version != "military-v1" || snapshot.Movements.Length != 13)
+            throw new InvalidDataException("Unsupported or incomplete military reference.");
+        var units = new Dictionary<string, string>();
+        foreach (var item in snapshot.Movements)
+        {
+            if (!MatchesInput(item) || !units.TryAdd(item.Key, item.Unit) ||
+                string.IsNullOrWhiteSpace(item.Label) || string.IsNullOrWhiteSpace(item.Protocol))
+                throw new InvalidDataException("Each movement needs a unique key, matching unit, label and protocol.");
+        }
 
         var countries = new HashSet<string>();
         var used = new HashSet<string>();
@@ -82,15 +86,37 @@ public static class MilitaryGenerator
                 if (group.Length == 0) throw new InvalidDataException("Empty requirement.");
                 foreach (var target in group)
                 {
-                    if (!keys.Contains(target.Key) || !local.Add(target.Key) || target.Male <= 0 || target.Female <= 0)
+                    if (!units.TryGetValue(target.Key, out var unit) || !local.Add(target.Key) ||
+                        !ValidThreshold(unit, target.Male) || !ValidThreshold(unit, target.Female))
                         throw new InvalidDataException($"Invalid {target.Key} requirement for {test.Code}.");
                     used.Add(target.Key);
                 }
             }
         }
-        if (!used.SetEquals(keys) || !countries.SetEquals(["US", "GB", "NZ", "ES", "BR"]))
+        if (!used.SetEquals(units.Keys) || !countries.SetEquals(["US", "GB", "NZ", "ES", "BR"]))
             throw new InvalidDataException("Incomplete military reference.");
     }
+
+    // Keep these keys and input precisions aligned with Gym Ranker's military form.
+    private static bool MatchesInput(Movement item) => item.Key switch
+    {
+        "run2" or "run24" or "mile" or "swim" => item.Unit == "time",
+        "plank" or "plankES" => item.Unit == "hold",
+        "pull" or "pushUS" or "pushNZ" or "pushES" => item.Unit == "reps",
+        "agility" => item.Unit == "seconds",
+        "throw" => item.Unit == "m",
+        "thigh" => item.Unit == "kg",
+        _ => false
+    };
+
+    private static bool ValidThreshold(string unit, decimal value) => unit switch
+    {
+        "time" or "hold" => value is > 0 and <= 5999 && decimal.Truncate(value) == value,
+        "reps" => value is > 0 and <= 999 && decimal.Truncate(value) == value,
+        "seconds" => value is > 0 and <= 999.9m && decimal.Round(value, 1) == value,
+        "m" or "kg" => value is > 0 and <= 999.99m && decimal.Round(value, 2) == value,
+        _ => false
+    };
 
     private static bool IsHttps(string value) =>
         Uri.TryCreate(value, UriKind.Absolute, out var link) && link.Scheme == Uri.UriSchemeHttps;
